@@ -238,15 +238,15 @@ wp axle-ai-guard usage [--period=day|month] [--by=plugin|provider|model|user] [-
 wp axle-ai-guard user-usage [--period=today|7d|30d|month|last_month] [--by=user|role] [--format=<format>]
 wp axle-ai-guard calls [--status=<status>] [--plugin=<caller>] [--provider=<id>] [--since=<date>] [--limit=<n>] [--format=<format>]
 wp axle-ai-guard call <id>
-wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--context=<context>] [--reason=<reason>]
-wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--context=<context>] [--all]
+wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--from=<context>] [--reason=<reason>]
+wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--from=<context>] [--all]
 wp axle-ai-guard switches [--format=<format>]
 wp axle-ai-guard budget list [--format=<format>]
 wp axle-ai-guard budget set <global|plugin:caller> [--daily-tokens=<n>] [--monthly-tokens=<n>] [--daily-cost=<amount>] [--monthly-cost=<amount>]
 wp axle-ai-guard limit set <global|plugin:caller|plugins|users|ips> --per-minute=<n>
 wp axle-ai-guard rules list [--format=<format>]
 wp axle-ai-guard rules set <detector> <off|log|redact|block>
-wp axle-ai-guard rules test <text|-> [--plugin=<caller>] [--context=<context>]
+wp axle-ai-guard rules test <text|-> [--plugin=<caller>] [--from=<context>]
 wp axle-ai-guard runaway [status|resume <caller>|dismiss <caller>] [--raise-limit] [--format=<format>]
 wp axle-ai-guard prices list [--format=<format>]
 wp axle-ai-guard prices set <provider/model> --input=<price> --output=<price> [--thought=<price>]
@@ -263,7 +263,9 @@ wp axle-ai-guard settings [list|set <key> <value>]
 wp axle-ai-guard prune [--older-than=<days>]
 ```
 
-With no `--plugin`, `--provider` or `--context`, `kill` and `resume` work the switch for the whole site.
+With no `--plugin`, `--provider` or `--from`, `kill` and `resume` work the switch for the whole site. `--from` takes the context a call is made from: `admin`, `front`, `cron`, `rest`, `ajax` or `cli`.
+
+`--from` used to be called `--context`, and that never worked: WP-CLI keeps `--context` for itself, to choose how it loads WordPress, and does not pass it on. `kill --context=admin` switched AI off for the whole site, `resume --context=admin` switched the site-wide switch back on, and `rules test --context=admin` tested in the default context. When `--context` is on the command line without `--from`, `kill`, `resume` and `rules test` now stop with an error that names `--from` (`kill` and `resume` still run when `--plugin` or `--provider` says what to work on).
 
 ## Data
 

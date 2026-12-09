@@ -83,7 +83,7 @@ The checks that need no model (kill switches, approvals, contexts, roles, used-u
 = WP-CLI =
 
 * `wp axle-ai-guard usage [--period=day|month] [--by=plugin|provider|model|user]` and `calls`, `call <id>` read the log.
-* `wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--context=<context>]` and `resume [--all]` work the switches.
+* `wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--from=<context>]` and `resume [--all]` work the switches.
 * `wp axle-ai-guard budget set global --monthly-cost=50`, `limit set plugin:<caller> --per-minute=10`, `rules list|set|test`, `runaway status|resume`, `user-usage [--period=<period>] [--by=user|role]`, `prices list|set|reset|undo|export|import|missing|recalc`, `callers`, `approve`, `deny`, `settings` and `prune` cover the rest.
 
 = For developers =

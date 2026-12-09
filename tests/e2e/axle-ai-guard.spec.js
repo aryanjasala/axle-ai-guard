@@ -152,6 +152,38 @@ test.describe( 'Axle AI Guard', () => {
 		expect( ( await call( 'caller-a' ) ).ok ).toBe( true );
 	} );
 
+	test( 'WP-CLI switches one context with --from, and refuses the global --context in its place', async () => {
+		const refusal = ( ...args ) => {
+			try {
+				wp( 'axle-ai-guard', ...args );
+			} catch ( error ) {
+				return String( error.stderr );
+			}
+			return '';
+		};
+
+		// The fixture callers answer over REST.
+		wp( 'axle-ai-guard', 'kill', '--from=rest', '--reason=Testing' );
+		expect( option( 'axle_ai_guard_kill' ) ).toMatchObject( { global: null, context: { rest: { reason: 'Testing' } } } );
+		expect( await call( 'caller-a' ) ).toMatchObject( { ok: false, code: 'prompt_prevented' } );
+		expect( lastCall() ).toMatchObject( { status: 'blocked', rule: 'kill:context' } );
+		wp( 'axle-ai-guard', 'resume', '--from=rest' );
+		expect( ( await call( 'caller-a' ) ).ok ).toBe( true );
+
+		// WP-CLI keeps --context for itself: the command never sees it, so it would work the site-wide switch.
+		// cli is a context both know; WP-CLI's admin context does not load on every WordPress version.
+		expect( refusal( 'kill', '--context=cli' ) ).toContain( 'use --from=cli' );
+		expect( ( await call( 'caller-a' ) ).ok ).toBe( true );
+		wp( 'axle-ai-guard', 'kill', '--reason=Outage' );
+		expect( refusal( 'resume', '--context=cli' ) ).toContain( 'use --from=cli' );
+		expect( option( 'axle_ai_guard_kill' ).global ).toMatchObject( { reason: 'Outage' } );
+		wp( 'axle-ai-guard', 'resume' );
+
+		expect( refusal( 'kill', '--from=moon' ) ).toContain( '--from takes one of' );
+		expect( JSON.parse( wp( 'axle-ai-guard', 'rules', 'test', 'Mail jane@example.com', '--from=front' ) ).context ).toBe( 'front' );
+		expect( refusal( 'rules', 'test', 'Mail jane@example.com', '--context=cli' ) ).toContain( 'use --from=cli' );
+	} );
+
 	test( 'the global switch hides AI from support checks without logging them', async ( { page } ) => {
 		expect( await supported( 'caller-a' ) ).toBe( true );
 		await page.goto( SCREEN );
