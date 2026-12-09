@@ -1,6 +1,6 @@
 # Reference
 
-## How a call is checked
+## Call checks
 
 The WordPress AI Client gives a plugin two places to act on a call, and neither is complete. Axle AI Guard uses both, plus the HTTP transport.
 
