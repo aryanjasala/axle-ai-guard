@@ -166,7 +166,7 @@ final class Guard implements Service {
 				// A real generation gets a blocked row; support checks and other callers do not.
 				$method = Sdk::current_builder_method();
 				if ( '' !== $method && ! Sdk::is_support_check( $method ) ) {
-					$call = Context::call( 'client', Caller::detect() );
+					$call = Context::call( Sdk::is_embedding( $method ) ? 'embedding' : 'client', Caller::detect() );
 					$this->log_block( $call, $this->policy->block( $global ? 'kill:global' : 'kill:context', $call ) );
 				}
 

@@ -79,4 +79,47 @@ final class SupportCheckTest extends GuardTestCase {
 		$this->assertFalse( $builder->generate_text() );
 		$this->assertSame( 'kill:global', $this->db->calls[1]['block_rule'] );
 	}
+
+	public function test_the_builder_method_is_read_from_a_wordpress_7_2_builder(): void {
+		$prompt    = new \Aag_Prompt_Builder_7_2( array( Sdk::class, 'current_builder_method' ) );
+		$embedding = new \WP_AI_Client_Embedding_Builder( array( Sdk::class, 'current_builder_method' ) );
+
+		$this->assertSame( 'generate_text', $prompt->generate_text() );
+		$this->assertSame( 'is_supported_for_text_generation', $prompt->is_supported_for_text_generation() );
+		$this->assertSame( 'generate_embedding', $embedding->generate_embedding() );
+		$this->assertTrue( Sdk::is_embedding( 'generate_embeddings' ) );
+		$this->assertFalse( Sdk::is_embedding( 'generate_text' ) );
+	}
+
+	public function test_on_wordpress_7_2_support_checks_skip_limits_and_are_not_logged(): void {
+		$this->settings->save_policy( 'plugin:caller-a', array( 'per_minute' => 0, 'contexts' => array( 'admin' ) ) );
+		$builder = new \Aag_Prompt_Builder_7_2(
+			function () {
+				return $this->guard->prevent( false );
+			}
+		);
+
+		$this->assertFalse( $builder->is_supported_for_text_generation(), 'The context rule does not hide the feature.' );
+		$this->assertSame( array(), $this->db->calls );
+		$this->assertTrue( $builder->generate_text() );
+		$this->assertSame( 'context', $this->db->calls[1]['block_rule'] );
+	}
+
+	public function test_on_wordpress_7_2_a_generation_under_the_global_switch_is_logged(): void {
+		// WordPress 7.2 checks wp_supports_ai() before the prevent filter, so the switch blocks there.
+		$this->kill->engage( 'global', '', '', 1 );
+		$supports = function () {
+			return $this->guard->supports( true );
+		};
+		$prompt    = new \Aag_Prompt_Builder_7_2( $supports );
+		$embedding = new \WP_AI_Client_Embedding_Builder( $supports );
+
+		$this->assertFalse( $prompt->is_supported() );
+		$this->assertSame( array(), $this->db->calls );
+		$this->assertFalse( $prompt->generate_text() );
+		$this->assertSame( 'kill:global', $this->db->calls[1]['block_rule'] );
+		$this->assertSame( 'client', $this->db->calls[1]['path'] );
+		$this->assertFalse( $embedding->generate_embedding() );
+		$this->assertSame( 'embedding', $this->db->calls[2]['path'] );
+	}
 }

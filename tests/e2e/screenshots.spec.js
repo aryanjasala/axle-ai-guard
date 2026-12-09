@@ -76,9 +76,9 @@ test.describe( 'Screenshots', () => {
 			await openEditor( session.page, post );
 			await session.page.waitForFunction( () => window.axleWallReady );
 			await session.page.evaluate( () => window.wp.apiFetch( { path: '/chat-assistant/v1/generate', method: 'POST', data: { prompt: 'Excerpt please.' } } ).catch( () => null ) );
-			await expect( session.page.locator( '.components-notice' ).filter( { hasText: 'Ask for more' } ) ).toBeVisible();
+			await expect( session.page.locator( '.components-notice, .notices-inline-notices__notice' ).filter( { hasText: 'Ask for more' } ) ).toBeVisible();
 			await shot( session.page, 7 );
-			await session.page.locator( '.components-notice' ).getByRole( 'button', { name: 'Ask for more' } ).click();
+			await session.page.locator( '.components-notice, .notices-inline-notices__notice' ).getByRole( 'button', { name: 'Ask for more' } ).click();
 			await expect( session.page.locator( '.components-snackbar' ) ).toContainText( 'Request sent' );
 		} finally {
 			await session.context.close();
