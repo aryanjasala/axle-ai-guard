@@ -103,7 +103,7 @@ final class SiteHealth implements Service {
 	}
 
 	/**
-	 * A result.
+	 * One Site Health test result, good or recommended.
 	 *
 	 * @param string $id          Test id.
 	 * @param bool   $good        Whether it passed.
