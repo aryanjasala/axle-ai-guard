@@ -193,7 +193,8 @@ test.describe( 'Ask for more', () => {
 			await openEditor( session.page, postId );
 			await session.page.waitForFunction( () => window.axleWallReady );
 			await session.page.evaluate( () => window.wp.apiFetch( { path: '/caller-a/v1/generate', method: 'POST', data: { prompt: 'Excerpt please.' } } ).catch( () => null ) );
-			const notice = session.page.locator( '.components-notice' ).filter( { hasText: 'allowance for this site is used up' } );
+			// WordPress 7.2 renders editor notices as .notices-inline-notices__notice; earlier versions as .components-notice.
+			const notice = session.page.locator( '.components-notice, .notices-inline-notices__notice' ).filter( { hasText: 'allowance for this site is used up' } );
 			await expect( notice ).toBeVisible();
 			await notice.getByRole( 'button', { name: 'Ask for more' } ).click();
 			await expect( session.page.locator( '.components-snackbar' ) ).toContainText( 'Request sent' );

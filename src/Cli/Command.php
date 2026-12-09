@@ -319,8 +319,8 @@ final class Command {
 	 * [--provider=<provider>]
 	 * : Provider id.
 	 *
-	 * [--context=<context>]
-	 * : admin, front, cron, rest, ajax or cli.
+	 * [--from=<context>]
+	 * : Calls made from this context: admin, front, cron, rest, ajax or cli.
 	 *
 	 * [--reason=<reason>]
 	 * : Why.
@@ -328,6 +328,7 @@ final class Command {
 	 * ## EXAMPLES
 	 *
 	 *     wp axle-ai-guard kill --plugin=chatbot --reason="Loop on the contact page"
+	 *     wp axle-ai-guard kill --from=front --reason="No AI for visitors"
 	 *     wp axle-ai-guard kill
 	 *
 	 * @param array $args  Positional arguments.
@@ -352,8 +353,8 @@ final class Command {
 	 * [--provider=<provider>]
 	 * : Provider id.
 	 *
-	 * [--context=<context>]
-	 * : Context.
+	 * [--from=<context>]
+	 * : Calls made from this context: admin, front, cron, rest, ajax or cli.
 	 *
 	 * [--all]
 	 * : Every switch on this site.
@@ -532,8 +533,8 @@ final class Command {
 	 * [--plugin=<caller>]
 	 * : For test: the caller whose rules apply, such as seo-writer.
 	 *
-	 * [--context=<context>]
-	 * : For test: admin, front, cron, rest, ajax or cli.
+	 * [--from=<context>]
+	 * : For test: the context the call is made from: admin, front, cron, rest, ajax or cli. Default admin.
 	 *
 	 * [--format=<format>]
 	 * : For list.
@@ -545,6 +546,7 @@ final class Command {
 	 *
 	 *     wp axle-ai-guard rules set email redact
 	 *     wp axle-ai-guard rules test "Mail admin@example.com"
+	 *     wp axle-ai-guard rules test "Mail admin@example.com" --plugin=seo-writer --from=front
 	 *     cat prompt.txt | wp axle-ai-guard rules test -
 	 *
 	 * @param array $args  Positional arguments.
@@ -571,7 +573,8 @@ final class Command {
 			if ( '-' === $text ) {
 				$text = (string) file_get_contents( 'php://stdin' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsRemoteFile -- Standard input.
 			}
-			WP_CLI::line( (string) wp_json_encode( $this->reports->test_rules( $text, (string) ( $assoc['plugin'] ?? '' ), (string) ( $assoc['context'] ?? '' ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			self::check_from( $assoc, false );
+			WP_CLI::line( (string) wp_json_encode( $this->reports->test_rules( $text, (string) ( $assoc['plugin'] ?? '' ), strtolower( (string) ( $assoc['from'] ?? '' ) ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
 
@@ -933,19 +936,52 @@ final class Command {
 	}
 
 	/**
-	 * The scope and subject from --plugin, --provider or --context.
+	 * The scope and subject from --plugin, --provider or --from.
 	 *
 	 * @param array $assoc Options.
 	 * @return array{0: string, 1: string}
 	 */
 	private static function scope( array $assoc ): array {
-		foreach ( array( 'plugin', 'provider', 'context' ) as $scope ) {
-			if ( ! empty( $assoc[ $scope ] ) ) {
-				return array( $scope, strtolower( (string) $assoc[ $scope ] ) );
+		self::check_from( $assoc, ! empty( $assoc['plugin'] ) || ! empty( $assoc['provider'] ) );
+		foreach ( array(
+			'plugin'   => 'plugin',
+			'provider' => 'provider',
+			'from'     => 'context',
+		) as $flag => $scope ) {
+			if ( ! empty( $assoc[ $flag ] ) ) {
+				return array( $scope, strtolower( (string) $assoc[ $flag ] ) );
 			}
 		}
 
 		return array( 'global', '' );
+	}
+
+	/**
+	 * Stops when --from names no context, or when WP-CLI's --context stands in for it.
+	 *
+	 * The flag is not called --context: WP-CLI keeps --context for itself, to
+	 * choose how it loads WordPress, and never passes it on. Without this check,
+	 * `kill --context=admin` would switch AI off for the whole site, and
+	 * `resume --context=admin` would switch the site-wide switch back on.
+	 *
+	 * @param array $assoc  Options.
+	 * @param bool  $scoped Whether --plugin or --provider already says what to work on.
+	 */
+	private static function check_from( array $assoc, bool $scoped ): void {
+		if ( isset( $assoc['from'] ) ) {
+			if ( ! in_array( strtolower( (string) $assoc['from'] ), Settings::CONTEXTS, true ) ) {
+				/* translators: %s: list of contexts. */
+				WP_CLI::error( sprintf( __( '--from takes one of: %s.', 'axle-ai-guard' ), implode( ', ', Settings::CONTEXTS ) ) );
+			}
+			return;
+		}
+
+		$runtime = (array) WP_CLI::get_runner()->runtime_config;
+		if ( $scoped || ! isset( $runtime['context'] ) || ! is_scalar( $runtime['context'] ) ) {
+			return;
+		}
+		/* translators: %s: the value given to --context, such as admin. */
+		WP_CLI::error( sprintf( __( '--context=%1$s only tells WP-CLI how to load WordPress, and this command never sees it. To pick the %1$s context, use --from=%1$s.', 'axle-ai-guard' ), (string) $runtime['context'] ) );
 	}
 
 	/**
