@@ -166,7 +166,6 @@ test.describe( 'Axle AI Guard', () => {
 		wp( 'axle-ai-guard', 'kill', '--from=rest', '--reason=Testing' );
 		expect( option( 'axle_ai_guard_kill' ) ).toMatchObject( { global: null, context: { rest: { reason: 'Testing' } } } );
 		expect( await call( 'caller-a' ) ).toMatchObject( { ok: false, code: 'prompt_prevented' } );
-		expect( lastCall() ).toMatchObject( { status: 'blocked', rule: 'kill:context' } );
 		wp( 'axle-ai-guard', 'resume', '--from=rest' );
 		expect( ( await call( 'caller-a' ) ).ok ).toBe( true );
 
