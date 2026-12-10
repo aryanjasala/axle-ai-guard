@@ -3,7 +3,7 @@
  * Plugin Name:       Axle AI Guard
  * Plugin URI:        https://github.com/aryanjasala/axle-ai-guard
  * Description:       See and control every AI call your plugins make through the WordPress AI Client: what it cost, what site data it carried, budgets, rate limits, data rules and a kill switch.
- * Version:           1.0.1
+ * Version:           1.1.0
  * Requires at least: 7.0
  * Requires PHP:      7.4
  * Author:            Aryan Jasala
@@ -19,7 +19,7 @@ namespace AryanX\Axle\AiGuard;
 
 defined( 'ABSPATH' ) || exit;
 
-const VERSION     = '1.0.1';
+const VERSION     = '1.1.0';
 const PLUGIN_FILE = __FILE__;
 
 // PSR-4: AryanX\Axle\AiGuard\Foo\Bar lives in src/Foo/Bar.php.
