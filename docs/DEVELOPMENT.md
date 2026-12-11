@@ -22,6 +22,7 @@ There is no build step: the PHP runs as written, and the scripts in `assets/` us
 | `composer lint:fix` | PHPCBF, which fixes what PHPCS can fix on its own |
 | `composer analyse` | PHPStan level 6 with WordPress and WP-CLI stubs |
 | `composer test` | PHPUnit unit tests |
+| `npm run lint:js` | ESLint on the scripts in `assets/`, with the wp-scripts rules and the changes in `eslint.config.js` |
 | `npm run test:e2e` | Playwright end-to-end tests against the Docker site, in headless Chrome, including the accessibility checks |
 | `npm run test:e2e:legs` | The end-to-end tests on every WordPress and PHP version CI runs them on, one after the other (`bin/e2e-legs.sh`) |
 | `npm run plugin-check` | Builds the zip and runs the WordPress.org Plugin Check on it in the Docker site, like CI does (`bin/plugin-check.sh`) |
