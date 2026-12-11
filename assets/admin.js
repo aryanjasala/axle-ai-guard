@@ -49,7 +49,7 @@
 				node.setAttribute( key, value );
 			}
 		} );
-		( children || [] ).forEach( ( child ) => node.append( child instanceof Node ? child : document.createTextNode( String( child ) ) ) );
+		( children || [] ).forEach( ( child ) => node.append( child instanceof window.Node ? child : document.createTextNode( String( child ) ) ) );
 		return node;
 	}
 
@@ -89,7 +89,12 @@
 
 	let confirmCount = 0;
 
-	/** Shows the in-place confirm step after a form, and moves focus into it. */
+	/**
+	 * Shows the in-place confirm step after a form, and moves focus into it.
+	 *
+	 * @param {HTMLFormElement}  form      The form that waits for the confirm.
+	 * @param {HTMLElement|null} submitter The button that submitted it, if any.
+	 */
 	function openConfirm( form, submitter ) {
 		const old = form.parentNode.querySelector( '[data-aag-confirm-box]' );
 		if ( old ) {
@@ -184,13 +189,21 @@
 			} );
 	} );
 
-	/** The Axle tone of a call status. */
+	/**
+	 * The Axle tone of a call status.
+	 *
+	 * @param {string} status ok, error, blocked or pending.
+	 */
 	function statusTone( status ) {
 		const tones = { ok: 'good', error: 'error', blocked: 'error', pending: 'info' };
 		return tones[ status ] || 'neutral';
 	}
 
-	/** Parses the escaped <time> markup AxleUi::relative_time() printed on the server. */
+	/**
+	 * Parses the escaped <time> markup AxleUi::relative_time() printed on the server.
+	 *
+	 * @param {string} html The markup, or an empty value.
+	 */
 	function trusted( html ) {
 		if ( ! html ) {
 			return null;
@@ -226,6 +239,7 @@
 		if ( ! holder || ! data.calls ) {
 			return;
 		}
+		// eslint-disable-next-line @wordpress/no-unused-vars-before-return -- the callColumns filter runs on every render, even with no calls, as before.
 		const columns = filter( 'axleAiGuard.callColumns', defaultColumns() );
 		if ( ! data.calls.length ) {
 			holder.textContent = '';
@@ -245,7 +259,7 @@
 			const row = el( 'tr', { 'data-id': String( call.id ) } );
 			columns.forEach( ( column ) => {
 				const value = column.render ? column.render( call ) : call[ column.key ];
-				row.append( el( 'td', { 'data-column': column.key }, [ value instanceof Node ? value : String( value ?? '' ) ] ) );
+				row.append( el( 'td', { 'data-column': column.key }, [ value instanceof window.Node ? value : String( value ?? '' ) ] ) );
 			} );
 			body.append( row );
 		} );
