@@ -39,15 +39,16 @@ final class Usage {
 		 * DateTimeZone, or a time zone name such as UTC to count in UTC as earlier versions did.
 		 * Changing it moves the day boundary: counters of the day in progress start again.
 		 *
-		 * @param \DateTimeZone $zone The site time zone.
+		 * @param \DateTimeZone|string $zone The site time zone.
 		 */
 		$filtered = apply_filters( 'axle_ai_guard_period_timezone', $zone );
 		if ( $filtered instanceof \DateTimeZone ) {
 			return $filtered;
 		}
-		if ( is_string( $filtered ) && '' !== $filtered ) {
+		$name = Hooks::str( $filtered, '' );
+		if ( '' !== $name ) {
 			try {
-				return new \DateTimeZone( $filtered );
+				return new \DateTimeZone( $name );
 			} catch ( \Exception $e ) {
 				return $zone;
 			}

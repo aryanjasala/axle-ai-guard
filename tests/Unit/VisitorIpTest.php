@@ -16,7 +16,7 @@ use Brain\Monkey\Filters;
 final class VisitorIpTest extends GuardTestCase {
 
 	protected function tearDown(): void {
-		unset( $_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['HTTP_CF_CONNECTING_IP'], $_SERVER['HTTP_X_REAL_IP'] );
+		unset( $_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['HTTP_CF_CONNECTING_IP'], $_SERVER['HTTP_X_REAL_IP'], $_SERVER['HTTP_CF_RAY'], $_SERVER['SERVER_ADDR'] );
 		parent::tearDown();
 	}
 
@@ -95,5 +95,64 @@ final class VisitorIpTest extends GuardTestCase {
 		$this->assertTrue( Context::ip_in( '2001:db8::1', array( '2001:db8::/32' ) ) );
 		$this->assertFalse( Context::ip_in( '2001:db9::1', array( '2001:db8::/32' ) ) );
 		$this->assertFalse( Context::ip_in( '10.1.2.3', array( '2001:db8::/32', 'junk' ) ), 'Families do not mix.' );
+	}
+
+	public function test_visitors_in_one_range_get_their_own_rate_limit_key(): void {
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+		$first                  = Context::visitor_key( 'front' );
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.8';
+		$second                 = Context::visitor_key( 'front' );
+
+		$this->assertSame( 20, strlen( $first ) );
+		$this->assertNotSame( $first, $second, 'The anonymised address would be the same for both.' );
+		$this->assertSame( Context::visitor_ip( 'front' ), '203.0.113.0' );
+		$this->assertSame( $second, Context::visitor_key( 'front' ), 'Stable for one address.' );
+		$this->assertSame( '', Context::visitor_key( 'cli' ) );
+	}
+
+	public function test_two_visitors_in_one_range_are_limited_separately(): void {
+		$this->settings->save( array( 'rate_ip' => 1 ) );
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+		$mine                   = Context::call( 'client', self::caller() );
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.8';
+		$theirs                 = Context::call( 'client', self::caller() );
+		$this->settings->remember_caller( self::caller(), 'approved' );
+
+		$this->assertNull( $this->policy->pre( $mine ) );
+		$this->assertNull( $this->policy->pre( $theirs ), 'A neighbour in the same /24 is not limited.' );
+		$this->assertSame( 'rate', $this->policy->pre( $mine )['rule'] );
+	}
+
+	public function test_proxy_check_flags_a_private_connection_and_suggests_the_header(): void {
+		$_SERVER['REMOTE_ADDR']           = '10.0.0.5';
+		$_SERVER['HTTP_CF_CONNECTING_IP'] = '198.51.100.10';
+		$check                            = Context::proxy_check();
+
+		$this->assertSame( 'proxy', $check['state'] );
+		$this->assertSame( 'HTTP_CF_CONNECTING_IP', $check['header'] );
+	}
+
+	public function test_proxy_check_flags_a_cdn_with_a_public_address(): void {
+		$_SERVER['REMOTE_ADDR']          = '203.0.113.77';
+		$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.9';
+
+		$this->assertSame( 'proxy', Context::proxy_check()['state'] );
+	}
+
+	public function test_proxy_check_is_ok_for_a_direct_visitor_or_a_named_header(): void {
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.77';
+		$this->assertSame( 'ok', Context::proxy_check()['state'] );
+
+		$_SERVER['REMOTE_ADDR']          = '10.0.0.5';
+		$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.9';
+		Filters\expectApplied( 'axle_ai_guard_ip_header' )->once()->andReturn( 'HTTP_X_FORWARDED_FOR' );
+		$this->assertSame( 'ok', Context::proxy_check()['state'] );
+	}
+
+	public function test_proxy_check_notices_a_named_header_that_never_arrives(): void {
+		$_SERVER['REMOTE_ADDR'] = '10.0.0.5';
+		Filters\expectApplied( 'axle_ai_guard_ip_header' )->once()->andReturn( 'HTTP_X_FORWARDED_FOR' );
+
+		$this->assertSame( 'missing', Context::proxy_check()['state'] );
 	}
 }
