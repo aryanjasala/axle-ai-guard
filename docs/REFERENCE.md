@@ -1,6 +1,6 @@
 # Reference
 
-## Call checks
+## How a call is checked
 
 The WordPress AI Client gives a plugin two places to act on a call, and neither is complete. Axle AI Guard uses both, plus the HTTP transport.
 
@@ -55,10 +55,10 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 
 ## Budgets, rate limits and costs
 
-- Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
+- Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Days and months follow the site time zone (`axle_ai_guard_period_timezone`), and so does Allow for today. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
 - Before a call: blocked when a budget is already used up (prevent filter), or when usage plus the estimate goes past it (before event). The estimate is characters / 4 plus the max output tokens when the caller set them (`axle_ai_guard_token_estimator`).
-- After a call: counters go up with `INSERT ... ON DUPLICATE KEY UPDATE x = x + n`, so parallel requests never lose a count. Crossing the soft share (80%) and the limit each fire an action and an alert. Calls already running can go past a limit by their own size.
-- Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous IP 5. 0 is off. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
+- After a call: counters go up with `INSERT ... ON DUPLICATE KEY UPDATE x = x + n`, so parallel requests never lose a count. Crossing the soft share (80%) and the limit each fire an action and an alert. While a call runs, its estimated size is held on the counters, so calls at the same time cannot all pass the same remaining budget; the hold is replaced by the real size when the call ends or fails (`axle_ai_guard_reserve_estimate` turns it off). A call can still go past a limit by the gap between its estimate and its real size.
+- Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous visitor 5. 0 is off. A visitor who is not logged in is counted under a salted hash of the full address (never the anonymised /24 the call log shows). Behind a proxy or CDN, name the header with `AXLE_AI_GUARD_IP_HEADER` and list the proxies in `AXLE_AI_GUARD_TRUSTED_PROXIES`, or every visitor shares one limit; Site Health warns when the server only sees a private or proxy address. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
 - Cost = prompt tokens x input price + completion tokens x output price + thought tokens x thought price, per million. The price table ships with list prices; keys ending in `*` match every model id that starts with the rest, and the longest match wins.
 
 ## Usage per user and role
@@ -83,7 +83,7 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 | `axle_ai_guard_context` | `( string $context )` | admin, front, cron, rest, ajax or cli |
 | `axle_ai_guard_policy` | `( array $decision, array $call, string $phase )` | Final allow or block. `$decision` has `allow`, `rule`, `message`; `$phase` is pre, model, estimate or data |
 | `axle_ai_guard_budget` | `( array $budget, string $subject )` | `daily_tokens`, `monthly_tokens`, `daily_cost`, `monthly_cost` (micro-units); 0 is none |
-| `axle_ai_guard_rate_limit` | `( int $limit, string $subject )` | Calls per minute for `global`, `plugin:<caller>`, `user:<id>`, `ip:<address>` |
+| `axle_ai_guard_rate_limit` | `( int $limit, string $subject )` | Calls per minute for `global`, `plugin:<caller>`, `user:<id>`, `ip:<hash of the address>` |
 | `axle_ai_guard_soft_limit_ratio` | `( float $ratio, string $subject )` | Share of a budget that sends the soft alert. Default 0.8 |
 | `axle_ai_guard_token_estimator` | `( int $estimate, int $chars, int $max_tokens, array $call )` | Estimated tokens before a call |
 | `axle_ai_guard_prices` | `( array $table )` | Prices per million tokens keyed by `provider/model` |
@@ -95,7 +95,11 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 | `axle_ai_guard_redact_placeholder` | `( string $placeholder, string $detector )` | Default `[redacted:<detector>]` |
 | `axle_ai_guard_provider_body_rewriters` | `( array $rewriters )` | Callables `( array $body, callable $redact ): ?array`, one per body format |
 | `axle_ai_guard_provider_hosts` | `( array $hosts )` | Provider id keyed by host, or host and path prefix, for direct-call monitoring |
-| `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is anonymised for the per-visitor limit. Empty skips the limit |
+| `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is hashed for the per-visitor limit and anonymised for the log. Empty skips the limit |
+| `axle_ai_guard_period_timezone` | `( DateTimeZone|string $zone )` | The time zone of the daily and monthly counters and Allow for today. Default the site time zone. Return `UTC` for the old behaviour |
+| `axle_ai_guard_reserve_estimate` | `( bool $reserve, array $call )` | Whether a running call holds its estimated size against the budgets. Default true |
+| `axle_ai_guard_staged_call_seconds` | `( float $seconds )` | How long a call staged by the prevent filter stays valid for the before event that follows. Default 5 |
+| `axle_ai_guard_network_sites_per_page` | `( int $per_page )` | Sites per page in the Network Admin usage table. Default 50, 10 to 200 |
 | `axle_ai_guard_ip_header` | `( string $header )` | `$_SERVER` key of the header that carries the real client address. Default the `AXLE_AI_GUARD_IP_HEADER` constant, else none |
 | `axle_ai_guard_trusted_proxies` | `( string[] $proxies )` | Addresses or CIDR ranges allowed to set that header. Default the `AXLE_AI_GUARD_TRUSTED_PROXIES` constant |
 | `axle_ai_guard_allowance_calls` | `( int $calls, int $asked )` | Calls "Allow for today" gives. Default 20, between 1 and 1000 |
@@ -238,15 +242,15 @@ wp axle-ai-guard usage [--period=day|month] [--by=plugin|provider|model|user] [-
 wp axle-ai-guard user-usage [--period=today|7d|30d|month|last_month] [--by=user|role] [--format=<format>]
 wp axle-ai-guard calls [--status=<status>] [--plugin=<caller>] [--provider=<id>] [--since=<date>] [--limit=<n>] [--format=<format>]
 wp axle-ai-guard call <id>
-wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--from=<context>] [--reason=<reason>]
-wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--from=<context>] [--all]
+wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--context=<context>] [--reason=<reason>]
+wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--context=<context>] [--all]
 wp axle-ai-guard switches [--format=<format>]
 wp axle-ai-guard budget list [--format=<format>]
 wp axle-ai-guard budget set <global|plugin:caller> [--daily-tokens=<n>] [--monthly-tokens=<n>] [--daily-cost=<amount>] [--monthly-cost=<amount>]
 wp axle-ai-guard limit set <global|plugin:caller|plugins|users|ips> --per-minute=<n>
 wp axle-ai-guard rules list [--format=<format>]
 wp axle-ai-guard rules set <detector> <off|log|redact|block>
-wp axle-ai-guard rules test <text|-> [--plugin=<caller>] [--from=<context>]
+wp axle-ai-guard rules test <text|-> [--plugin=<caller>] [--context=<context>]
 wp axle-ai-guard runaway [status|resume <caller>|dismiss <caller>] [--raise-limit] [--format=<format>]
 wp axle-ai-guard prices list [--format=<format>]
 wp axle-ai-guard prices set <provider/model> --input=<price> --output=<price> [--thought=<price>]
@@ -263,9 +267,7 @@ wp axle-ai-guard settings [list|set <key> <value>]
 wp axle-ai-guard prune [--older-than=<days>]
 ```
 
-With no `--plugin`, `--provider` or `--from`, `kill` and `resume` work the switch for the whole site. `--from` takes the context a call is made from: `admin`, `front`, `cron`, `rest`, `ajax` or `cli`.
-
-`--from` used to be called `--context`, and that never worked: WP-CLI keeps `--context` for itself, to choose how it loads WordPress, and does not pass it on. `kill --context=admin` switched AI off for the whole site, `resume --context=admin` switched the site-wide switch back on, and `rules test --context=admin` tested in the default context. When `--context` is on the command line without `--from`, `kill`, `resume` and `rules test` now stop with an error that names `--from` (`kill` and `resume` still run when `--plugin` or `--provider` says what to work on).
+With no `--plugin`, `--provider` or `--context`, `kill` and `resume` work the switch for the whole site.
 
 ## Data
 
@@ -292,7 +294,7 @@ Uninstalling removes the tables, options, transients, cron event and capability 
 
 ## Privacy
 
-User IDs and anonymised visitor IP addresses are personal data, as are previews and stored prompts when they are on (redacted). **Tools > Export Personal Data** lists a user's calls; **Tools > Erase Personal Data** removes the user, IP address, preview and stored prompt and keeps the record that a call happened, so totals stay right. The Users and roles report reads the call log, so an erased user moves to No user in it. The Get started card is hidden per user with a user meta value, removed on uninstall. Settings > Privacy gets suggested text. The only outgoing request the plugin makes is the optional alert webhook.
+User IDs and anonymised visitor IP addresses are personal data (the per-visitor rate limit uses a salted hash of the full address in a minute counter that is deleted within the hour), as are previews and stored prompts when they are on (redacted). **Tools > Export Personal Data** lists a user's calls; **Tools > Erase Personal Data** removes the user, IP address, preview and stored prompt and keeps the record that a call happened, so totals stay right. The Users and roles report reads the call log, so an erased user moves to No user in it. The Get started card is hidden per user with a user meta value, removed on uninstall. Settings > Privacy gets suggested text. The only outgoing request the plugin makes is the optional alert webhook.
 
 ## Limits
 
@@ -303,4 +305,5 @@ User IDs and anonymised visitor IP addresses are personal data, as are previews 
 - Streaming is not covered (the AI Client does not stream in 7.1).
 - On multisite, budgets are per site; the network has a kill switch and a summary, not a shared budget.
 - Prices are a local table, not a live feed.
+- Direct call monitoring watches the provider hosts the plugin knows and the hosts that connectors expose in their own data. A connector that does not expose a host is not watched.
 - Runaway protection is per site. It checks every 10th call, so a runaway is caught within 10 calls of the threshold.
