@@ -46,12 +46,46 @@ final class Context {
 
 	/**
 	 * The anonymised IP address of a visitor who is not logged in, outside
-	 * WP-CLI and cron. Empty otherwise.
+	 * WP-CLI and cron, for the call log. Empty otherwise.
 	 *
 	 * @param string $context The call context.
 	 * @return string
 	 */
 	public static function visitor_ip( string $context ): string {
+		$ip = self::visitor_address( $context );
+
+		return '' === $ip ? '' : (string) wp_privacy_anonymize_ip( $ip );
+	}
+
+	/**
+	 * The key of the rate limit bucket of a visitor: a salted hash of the full address, so
+	 * visitors who share a /24 or a /48 do not share a limit and no address is stored. Empty
+	 * when the visitor has no address or is exempt.
+	 *
+	 * @param string $context The call context.
+	 * @return string
+	 */
+	public static function visitor_key( string $context ): string {
+		return self::key_for( self::visitor_address( $context ) );
+	}
+
+	/**
+	 * The rate limit key of an address.
+	 *
+	 * @param string $ip A valid address, or ''.
+	 * @return string 20 hex characters, or ''.
+	 */
+	public static function key_for( string $ip ): string {
+		return '' === $ip ? '' : substr( hash_hmac( 'sha256', (string) inet_ntop( (string) inet_pton( $ip ) ), wp_salt( 'auth' ) ), 0, 20 );
+	}
+
+	/**
+	 * The full address of a visitor who is not logged in, outside WP-CLI and cron. Empty otherwise.
+	 *
+	 * @param string $context The call context.
+	 * @return string
+	 */
+	private static function visitor_address( string $context ): string {
 		if ( is_user_logged_in() || in_array( $context, array( 'cli', 'cron' ), true ) ) {
 			return '';
 		}
@@ -59,8 +93,8 @@ final class Context {
 		$ip = self::client_ip();
 
 		/**
-		 * Filters the address of a visitor before it is anonymised and used for the per-visitor
-		 * rate limit. Use it when the site sits behind a proxy that this plugin cannot know about.
+		 * Filters the address of a visitor before it is used for the per-visitor rate limit.
+		 * Use it when the site sits behind a proxy that this plugin cannot know about.
 		 * Return an empty string to skip the visitor limit for this request. Never trust a header
 		 * a visitor can set yourself: read a forwarded header only when the proxy that sets it is
 		 * the only way in.
@@ -74,7 +108,52 @@ final class Context {
 			return '';
 		}
 
-		return (string) wp_privacy_anonymize_ip( $filtered );
+		return $filtered;
+	}
+
+	/**
+	 * Whether this request shows that the site sits behind a proxy or CDN without telling the
+	 * plugin which header holds the visitor address. Then every visitor shares the proxy address.
+	 *
+	 * @return array{state: string, header: string, remote: string} state is ok, proxy (no header
+	 *               configured) or missing (a header is configured and this request has none);
+	 *               header is the best guess of the header to configure.
+	 */
+	public static function proxy_check(): array {
+		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__, WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders -- Read only to tell the site owner which header to configure.
+		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$remote = false !== filter_var( $remote, FILTER_VALIDATE_IP ) ? $remote : '';
+		$server = isset( $_SERVER['SERVER_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_ADDR'] ) ) : '';
+		$local  = '' !== $remote && ( $remote === $server || false === filter_var( $remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) );
+
+		$guess = '';
+		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR' ) as $candidate ) {
+			if ( ! empty( $_SERVER[ $candidate ] ) ) {
+				$guess = $candidate;
+				break;
+			}
+		}
+		if ( '' === $guess && ! empty( $_SERVER['HTTP_CF_RAY'] ) ) {
+			$guess = 'HTTP_CF_CONNECTING_IP';
+		}
+
+		$header = defined( 'AXLE_AI_GUARD_IP_HEADER' ) ? (string) AXLE_AI_GUARD_IP_HEADER : '';
+		// This filter is documented in Context::client_ip().
+		$header = strtoupper( (string) preg_replace( '/[^A-Za-z0-9_]/', '', (string) apply_filters( 'axle_ai_guard_ip_header', $header ) ) );
+
+		if ( '' !== $header ) {
+			return array(
+				'state'  => $local && ! isset( $_SERVER[ $header ] ) ? 'missing' : 'ok',
+				'header' => $header,
+				'remote' => $remote,
+			);
+		}
+
+		return array(
+			'state'  => $local || '' !== $guess ? 'proxy' : 'ok',
+			'header' => $guess,
+			'remote' => $remote,
+		);
 	}
 
 	/**
@@ -182,6 +261,7 @@ final class Context {
 	public static function call( string $path, array $caller ): array {
 		$context = self::current();
 		$user    = wp_get_current_user();
+		$address = self::visitor_address( $context );
 
 		return array(
 			'path'       => $path,
@@ -189,7 +269,8 @@ final class Context {
 			'context'    => $context,
 			'user_id'    => (int) $user->ID,
 			'roles'      => $user->ID ? array_values( (array) $user->roles ) : array( 'anonymous' ),
-			'ip'         => self::visitor_ip( $context ),
+			'ip'         => '' === $address ? '' : (string) wp_privacy_anonymize_ip( $address ),
+			'ip_key'     => self::key_for( $address ),
 			'provider'   => '',
 			'model'      => '',
 			'capability' => '',
