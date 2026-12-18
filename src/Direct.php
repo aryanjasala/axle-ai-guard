@@ -112,10 +112,11 @@ final class Direct implements Service {
 			'openrouter.ai/api'                 => 'openrouter',
 		);
 		if ( function_exists( 'wp_get_connectors' ) ) {
-			foreach ( array_keys( (array) wp_get_connectors() ) as $id ) {
-				$id = sanitize_key( (string) $id );
-				if ( '' !== $id && ! in_array( $id, $hosts, true ) ) {
-					$hosts[ 'api.' . $id . '.com' ] = $id;
+			foreach ( (array) wp_get_connectors() as $id => $connector ) {
+				$id   = sanitize_key( (string) $id );
+				$base = self::connector_base( $connector );
+				if ( '' !== $id && '' !== $base && ! in_array( $id, $hosts, true ) && ! isset( $hosts[ $base ] ) ) {
+					$hosts[ $base ] = $id;
 				}
 			}
 		}
@@ -135,6 +136,38 @@ final class Direct implements Service {
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * The host (and path prefix) a connector says it talks to, from its own data. A connector
+	 * that does not expose one is not watched: a guessed host would miss its real calls and could
+	 * match an unrelated site.
+	 *
+	 * @param mixed $connector One entry of wp_get_connectors().
+	 * @return string Host, or host and path prefix, or ''.
+	 */
+	private static function connector_base( $connector ): string {
+		if ( ! is_array( $connector ) ) {
+			return '';
+		}
+
+		$candidates = array();
+		foreach ( array( 'base_url', 'api_url', 'endpoint', 'url' ) as $key ) {
+			$candidates[] = $connector[ $key ] ?? '';
+			if ( isset( $connector['authentication'] ) && is_array( $connector['authentication'] ) ) {
+				$candidates[] = $connector['authentication'][ $key ] ?? '';
+			}
+		}
+		foreach ( $candidates as $candidate ) {
+			$parts = is_string( $candidate ) && '' !== $candidate ? wp_parse_url( $candidate ) : false;
+			if ( is_array( $parts ) && ! empty( $parts['host'] ) && isset( $parts['scheme'] ) && in_array( $parts['scheme'], array( 'http', 'https' ), true ) ) {
+				$path = isset( $parts['path'] ) ? rtrim( (string) $parts['path'], '/' ) : '';
+
+				return strtolower( (string) $parts['host'] ) . ( '' !== $path ? $path : '' );
+			}
+		}
+
+		return '';
 	}
 
 	/**
