@@ -57,6 +57,8 @@ class Aag_Fake_Wpdb {
 	public $calls = array();
 	/** @var array<string, array> Usage rows keyed by period|subject. */
 	public $usage = array();
+	/** @var array<string, bool> Lock rows in the options table. */
+	public $locks = array();
 	/** @var array<int, array> Prompt store rows by call id. */
 	public $prompts = array();
 	/** @var string[] Other queries run. */
@@ -156,6 +158,18 @@ class Aag_Fake_Wpdb {
 			} else {
 				$this->usage[ $key ] = array( 'calls' => 1, 'tokens' => 0, 'cost_micros' => $cost, 'blocked' => 0 );
 			}
+			return 1;
+		}
+		if ( 0 === strpos( $sql, 'INSERT IGNORE INTO %i (option_name' ) ) {
+			$name = $query['args'][1];
+			if ( isset( $this->locks[ $name ] ) ) {
+				return 0;
+			}
+			$this->locks[ $name ] = true;
+			return 1;
+		}
+		if ( 0 === strpos( $sql, 'DELETE FROM %i WHERE option_name = %s' ) ) {
+			unset( $this->locks[ $query['args'][1] ] );
 			return 1;
 		}
 		if ( 0 === strpos( $sql, 'INSERT INTO %i (period' ) ) {

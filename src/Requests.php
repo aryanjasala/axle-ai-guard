@@ -157,35 +157,46 @@ final class Requests {
 			return null;
 		}
 
-		$items   = $this->all();
-		$created = true;
-		$entry   = null;
-		foreach ( $items as $index => $request ) {
-			if ( (int) ( $request['user_id'] ?? 0 ) === $user_id && 'open' === ( $request['status'] ?? '' ) ) {
-				$items[ $index ]['rule']   = $block['rule'];
-				$items[ $index ]['caller'] = $block['caller'];
-				$entry                     = $items[ $index ];
-				$created                   = false;
-				break;
+		$found   = $this->locked(
+			function () use ( $user_id, $block ): array {
+				$items   = $this->all();
+				$created = true;
+				$entry   = null;
+				foreach ( $items as $index => $request ) {
+					if ( (int) ( $request['user_id'] ?? 0 ) === $user_id && 'open' === ( $request['status'] ?? '' ) ) {
+						$items[ $index ]['rule']   = $block['rule'];
+						$items[ $index ]['caller'] = $block['caller'];
+						$entry                     = $items[ $index ];
+						$created                   = false;
+						break;
+					}
+				}
+
+				if ( null === $entry ) {
+					$entry   = array(
+						'id'      => substr( md5( $user_id . '|' . microtime( true ) . '|' . wp_rand() ), 0, 12 ),
+						'user_id' => $user_id,
+						'rule'    => $block['rule'],
+						'caller'  => $block['caller'],
+						'at'      => time(),
+						'status'  => 'open',
+						'by'      => 0,
+						'handled' => 0,
+						'calls'   => 0,
+					);
+					$items[] = $entry;
+				}
+
+				$this->save( $items );
+
+				return array(
+					'entry'   => $entry,
+					'created' => $created,
+				);
 			}
-		}
-
-		if ( null === $entry ) {
-			$entry   = array(
-				'id'      => substr( md5( $user_id . '|' . microtime( true ) . '|' . wp_rand() ), 0, 12 ),
-				'user_id' => $user_id,
-				'rule'    => $block['rule'],
-				'caller'  => $block['caller'],
-				'at'      => time(),
-				'status'  => 'open',
-				'by'      => 0,
-				'handled' => 0,
-				'calls'   => 0,
-			);
-			$items[] = $entry;
-		}
-
-		$this->save( $items );
+		);
+		$entry   = $found['entry'];
+		$created = $found['created'];
 
 		if ( $created ) {
 			$user = get_userdata( $user_id );
@@ -343,20 +354,24 @@ final class Requests {
 	public function erase_user( int $user_id ): int {
 		delete_transient( 'axle_ai_guard_lastblock_' . $user_id );
 
-		$items = $this->all();
-		$kept  = array_values(
-			array_filter(
-				$items,
-				static function ( array $request ) use ( $user_id ): bool {
-					return (int) ( $request['user_id'] ?? 0 ) !== $user_id;
+		return (int) $this->locked(
+			function () use ( $user_id ): int {
+				$items = $this->all();
+				$kept  = array_values(
+					array_filter(
+						$items,
+						static function ( array $request ) use ( $user_id ): bool {
+							return (int) ( $request['user_id'] ?? 0 ) !== $user_id;
+						}
+					)
+				);
+				if ( count( $kept ) !== count( $items ) ) {
+					$this->save( $kept );
 				}
-			)
-		);
-		if ( count( $kept ) !== count( $items ) ) {
-			$this->save( $kept );
-		}
 
-		return count( $items ) - count( $kept );
+				return count( $items ) - count( $kept );
+			}
+		);
 	}
 
 	/**
@@ -370,22 +385,27 @@ final class Requests {
 		 *
 		 * @param int $days Default 30.
 		 */
-		$days  = max( 1, (int) apply_filters( 'axle_ai_guard_request_retention_days', 30 ) );
-		$cut   = time() - $days * DAY_IN_SECONDS;
-		$items = $this->all();
-		$kept  = array_values(
-			array_filter(
-				$items,
-				static function ( array $request ) use ( $cut ): bool {
-					return (int) ( $request['at'] ?? 0 ) >= $cut;
-				}
-			)
-		);
-		if ( count( $kept ) !== count( $items ) ) {
-			$this->save( $kept );
-		}
+		$days = max( 1, (int) apply_filters( 'axle_ai_guard_request_retention_days', 30 ) );
+		$cut  = time() - $days * DAY_IN_SECONDS;
 
-		return count( $items ) - count( $kept );
+		return (int) $this->locked(
+			function () use ( $cut ): int {
+				$items = $this->all();
+				$kept  = array_values(
+					array_filter(
+						$items,
+						static function ( array $request ) use ( $cut ): bool {
+							return (int) ( $request['at'] ?? 0 ) >= $cut;
+						}
+					)
+				);
+				if ( count( $kept ) !== count( $items ) ) {
+					$this->save( $kept );
+				}
+
+				return count( $items ) - count( $kept );
+			}
+		);
 	}
 
 	/**
@@ -398,20 +418,61 @@ final class Requests {
 	 * @return array<string, mixed>
 	 */
 	private function set_status( string $id, string $status, int $by, int $calls ): array {
-		$items = $this->all();
-		$found = array();
-		foreach ( $items as $index => $request ) {
-			if ( (string) ( $request['id'] ?? '' ) === $id ) {
-				$items[ $index ]['status']  = $status;
-				$items[ $index ]['by']      = $by;
-				$items[ $index ]['handled'] = 'open' === $status ? 0 : time();
-				$items[ $index ]['calls']   = $calls;
-				$found                      = $items[ $index ];
+		return (array) $this->locked(
+			function () use ( $id, $status, $by, $calls ): array {
+				$items = $this->all();
+				$found = array();
+				foreach ( $items as $index => $request ) {
+					if ( (string) ( $request['id'] ?? '' ) === $id ) {
+						$items[ $index ]['status']  = $status;
+						$items[ $index ]['by']      = $by;
+						$items[ $index ]['handled'] = 'open' === $status ? 0 : time();
+						$items[ $index ]['calls']   = $calls;
+						$found                      = $items[ $index ];
+					}
+				}
+				$this->save( $items );
+
+				return $found;
+			}
+		);
+	}
+
+	/**
+	 * Runs a read, change and save of the list while holding a short lock, so two requests at
+	 * once do not overwrite each other. The lock is one row in the options table, taken with an
+	 * INSERT IGNORE, and it expires after ten seconds in case a request died holding it. When the
+	 * lock cannot be had in about a second, the change runs without it rather than being lost.
+	 *
+	 * @param callable $change Reads the list, changes it, saves it and returns a result.
+	 * @return mixed What $change returns.
+	 */
+	private function locked( callable $change ) {
+		global $wpdb;
+
+		$table = $wpdb->options;
+		$name  = self::OPTION . '_lock';
+		$have  = false;
+		for ( $try = 0; $try < 20 && ! $have; $try++ ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A lock row must bypass the object cache.
+			$have = 1 === (int) $wpdb->query( $wpdb->prepare( 'INSERT IGNORE INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)', $table, $name, (string) time(), 'off' ) );
+			if ( ! $have ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Clears a lock a dead request left behind.
+				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d', $table, $name, time() - 10 ) );
+				usleep( 50000 );
 			}
 		}
-		$this->save( $items );
 
-		return $found;
+		try {
+			wp_cache_delete( self::OPTION, 'options' );
+
+			return $change();
+		} finally {
+			if ( $have ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases the lock.
+				$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name = %s', $table, $name ) );
+			}
+		}
 	}
 
 	/**
