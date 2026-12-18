@@ -271,6 +271,15 @@ final class Reports {
 	}
 
 	/**
+	 * Replays rules and budgets against the last days of the call log.
+	 *
+	 * @return Replay
+	 */
+	public function replay(): Replay {
+		return new Replay( $this->calls, $this->usage, $this->detectors );
+	}
+
+	/**
 	 * Runs the data rules on a text, with no AI call and nothing stored.
 	 *
 	 * @param string $text    Text.

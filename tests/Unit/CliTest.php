@@ -122,6 +122,33 @@ final class CliTest extends GuardTestCase {
 		$this->assertStringContainsString( 'use --from=admin', $message );
 	}
 
+	public function test_replay_tests_a_rule_against_the_log_and_changes_nothing(): void {
+		$this->db->insert(
+			'wp_axle_ai_guard_calls',
+			array(
+				'started_at'  => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+				'caller_slug' => 'chat',
+				'status'      => 'ok',
+				'profile'     => wp_json_encode( array( 'findings' => array( 'email' => 1 ) ) ),
+			)
+		);
+
+		$this->command()->replay( array( 'rule', 'email', 'block' ), array( 'format' => 'json' ) );
+		$result = json_decode( (string) end( \WP_CLI::$lines ), true );
+
+		$this->assertSame( 1, $result['would_change'] );
+		$this->assertSame( 'log', $this->detectors->mode( 'email' ), 'The mode did not change.' );
+
+		$this->assertStringContainsString(
+			'detector id',
+			self::refusal(
+				function () {
+					$this->command()->replay( array( 'rule', 'nope', 'block' ), array() );
+				}
+			)
+		);
+	}
+
 	public function test_no_command_declares_a_flag_wp_cli_keeps_for_itself(): void {
 		// WP-CLI's global parameters: it takes these flags itself and never passes them to a command.
 		$global = array( 'path', 'url', 'ssh', 'ssh-args', 'http', 'blog', 'user', 'skip-plugins', 'skip-themes', 'skip-packages', 'require', 'exec', 'context', 'color', 'debug', 'prompt', 'quiet', 'allow-root', 'alias', 'assume-https' );
