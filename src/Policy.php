@@ -282,10 +282,92 @@ final class Policy {
 	}
 
 	/**
+	 * Holds the estimated size of a call against the budgets while it runs, so calls that run
+	 * at the same time cannot all pass on the same remaining budget. The estimate is added to
+	 * the counters first; then the budgets are checked, counting every hold including this one.
+	 * Over the limit: the hold is released and the call is blocked. Settle the hold with
+	 * release() when the call ends, before the real size is recorded.
+	 *
+	 * @param array $call   Call details.
+	 * @param int   $tokens Estimated tokens.
+	 * @param int   $cost   Estimated cost in micro-units.
+	 * @return array{block: array{rule: string, message: string}|null, hold: array{subjects: string[], tokens: int, cost: int, time: int}|null}
+	 */
+	public function reserve( array $call, int $tokens, int $cost ): array {
+		$none = array(
+			'block' => null,
+			'hold'  => null,
+		);
+
+		/**
+		 * Filters whether a running call holds its estimated size against the budgets. Turn it off
+		 * to check budgets before each call only, which lets calls that run at the same time pass
+		 * the same remaining budget.
+		 *
+		 * @param bool  $reserve True to hold the estimate. Default true.
+		 * @param array $call    Call details.
+		 */
+		if ( ! apply_filters( 'axle_ai_guard_reserve_estimate', true, $call ) || ( $tokens <= 0 && $cost <= 0 ) ) {
+			return $none;
+		}
+
+		$subjects = array();
+		foreach ( $this->policy_subjects( $call ) as $subject ) {
+			if ( array_filter( $this->budget( $subject ) ) ) {
+				$subjects[] = $subject;
+			}
+		}
+		if ( ! $subjects ) {
+			return $none;
+		}
+
+		$hold = array(
+			'subjects' => $subjects,
+			'tokens'   => max( 0, $tokens ),
+			'cost'     => max( 0, $cost ),
+			'time'     => time(),
+		);
+		$this->usage->add( $subjects, 0, $hold['tokens'], $hold['cost'], 0, $hold['time'] );
+
+		foreach ( $subjects as $subject ) {
+			if ( '' !== $this->over_budget( $subject, 0, 0, true ) ) {
+				$block = $this->decide( $call, 'reserve', $this->relax( $call, $this->block( 'budget', $call ) ) );
+				if ( $block ) {
+					$this->release( $hold );
+
+					return array(
+						'block' => $block,
+						'hold'  => null,
+					);
+				}
+				break;
+			}
+		}
+
+		return array(
+			'block' => null,
+			'hold'  => $hold,
+		);
+	}
+
+	/**
+	 * Gives a hold back, in the day and month it was taken.
+	 *
+	 * @param array{subjects: string[], tokens: int, cost: int, time: int}|null $hold From reserve().
+	 */
+	public function release( ?array $hold ): void {
+		if ( ! $hold ) {
+			return;
+		}
+
+		$this->usage->add( $hold['subjects'], 0, -$hold['tokens'], -$hold['cost'], 0, $hold['time'] );
+	}
+
+	/**
 	 * Lets the policy filter change a decision.
 	 *
 	 * @param array      $call  Call details.
-	 * @param string     $phase pre, model, estimate or data.
+	 * @param string     $phase pre, model, estimate, reserve or data.
 	 * @param array|null $block The block, or null to allow.
 	 * @return array{rule: string, message: string}|null
 	 */
