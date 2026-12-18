@@ -160,6 +160,19 @@ final class GuardTest extends GuardTestCase {
 		$this->assertSame( 150, $this->usage->get( $day, 'global' )['tokens'], 'The hold is replaced by the real size.' );
 	}
 
+	public function test_a_call_staged_by_the_prevent_filter_is_not_reused_when_it_is_stale(): void {
+		$this->settings->remember_caller( self::caller(), 'approved' );
+		Filters\expectApplied( 'axle_ai_guard_staged_call_seconds' )->atLeast()->once()->andReturn( 0.1 );
+
+		$this->assertFalse( $this->guard->prevent( false ) );
+		// The call never reached its before event; a switch is flipped and much later another call arrives.
+		$this->kill->engage( 'plugin', 'caller-a', 'test', 1 );
+		usleep( 200000 );
+
+		$this->expectException( BlockedException::class );
+		$this->guard->before( self::event( 'Later call' ) );
+	}
+
 	public function test_a_failed_call_gives_its_hold_back(): void {
 		$this->settings->remember_caller( self::caller(), 'approved' );
 		$this->settings->save_policy( 'global', array( 'daily_tokens' => 1000000 ) );
