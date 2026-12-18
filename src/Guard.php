@@ -306,6 +306,9 @@ final class Guard implements Service {
 				$profile = $check['profile'];
 				$this->stop_if( $call, $block, $profile );
 
+				$held = $this->policy->reserve( $call, (int) $profile['estimate']['tokens'], (int) $profile['estimate']['cost'] );
+				$this->stop_if( $call, $held['block'], $profile );
+
 				if ( $this->policy->overridden() ) {
 					// The person was allowed for today: say so in the call's details.
 					$profile['allowance'] = true;
@@ -334,6 +337,7 @@ final class Guard implements Service {
 					'redact'   => $redact,
 					'redacted' => array(),
 					'http'     => array(),
+					'hold'     => $held['hold'],
 				);
 
 				/**
@@ -373,6 +377,7 @@ final class Guard implements Service {
 				if ( '' !== $result['model'] ) {
 					$call['model'] = $result['model'];
 				}
+				$this->policy->release( $frame['hold'] ?? null );
 				$cost = $this->prices->cost( (string) $call['provider'], (string) $call['model'], $result['prompt'], $result['completion'], $result['thought'] );
 
 				$row = array_merge(
@@ -535,6 +540,7 @@ final class Guard implements Service {
 				);
 				$row = $this->with_redactions( $frame, $row );
 				$this->calls->update( (int) $frame['id'], $row );
+				$this->policy->release( $frame['hold'] ?? null );
 				$this->policy->record( $frame['call'], 0, 0 );
 
 				/**

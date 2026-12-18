@@ -147,6 +147,29 @@ final class GuardTest extends GuardTestCase {
 		$this->guard->before( self::event( 'Hello there' ) );
 	}
 
+	public function test_a_running_call_holds_its_estimate_and_settles_it_when_done(): void {
+		$this->settings->remember_caller( self::caller(), 'approved' );
+		$this->settings->save_policy( 'global', array( 'daily_tokens' => 1000000 ) );
+		$day = \AryanX\Axle\AiGuard\Usage::periods()['day'];
+
+		$this->guard->before( self::event( 'Hello there' ) );
+		$held = $this->usage->get( $day, 'global' )['tokens'];
+		$this->assertGreaterThan( 0, $held, 'The estimate is on the counter while the call runs.' );
+
+		$this->guard->after( self::event( 'x', array( 100, 50, 0 ) ) );
+		$this->assertSame( 150, $this->usage->get( $day, 'global' )['tokens'], 'The hold is replaced by the real size.' );
+	}
+
+	public function test_a_failed_call_gives_its_hold_back(): void {
+		$this->settings->remember_caller( self::caller(), 'approved' );
+		$this->settings->save_policy( 'global', array( 'daily_tokens' => 1000000 ) );
+
+		$this->guard->before( self::event( 'Hello there' ) );
+		$this->guard->close_open();
+
+		$this->assertSame( 0, $this->usage->get( \AryanX\Axle\AiGuard\Usage::periods()['day'], 'global' )['tokens'] );
+	}
+
 	public function test_previews_are_redacted_and_follow_their_filters(): void {
 		$this->settings->remember_caller( self::caller(), 'approved' );
 		Filters\expectApplied( 'axle_ai_guard_store_preview' )->once()->with( false, Mockery::type( 'array' ) )->andReturn( true );
