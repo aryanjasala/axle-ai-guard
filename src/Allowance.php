@@ -29,13 +29,13 @@ final class Allowance {
 	public const RULES = array( 'budget', 'rate', 'role', 'context', 'provider', 'model' );
 
 	/**
-	 * The day period of a time.
+	 * The day period of a time, in the site time zone.
 	 *
 	 * @param int|null $time Unix time, or now.
 	 * @return string
 	 */
 	public static function period( ?int $time = null ): string {
-		return 'g:' . gmdate( 'Y-m-d', null === $time ? time() : $time );
+		return 'g:' . Usage::local( 'Y-m-d', $time );
 	}
 
 	/**
