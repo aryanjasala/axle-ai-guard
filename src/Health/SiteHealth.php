@@ -9,6 +9,7 @@ namespace AryanX\Axle\AiGuard\Health;
 
 use AryanX\Axle\AiGuard\Admin\Page;
 use AryanX\Axle\AiGuard\Calls;
+use AryanX\Axle\AiGuard\Context;
 use AryanX\Axle\AiGuard\Forecast;
 use AryanX\Axle\AiGuard\Policy;
 use AryanX\Axle\AiGuard\Runaway;
@@ -18,7 +19,7 @@ use AryanX\Axle\AiGuard\Settings;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Seven checks: AI calls without any budget, providers with their own
+ * Eight checks: AI calls without any budget, providers with their own
  * transport (no redaction), many unknown callers, double logging with the AI
  * plugin, connector keys stored in the database, a runaway caller, and a
  * budget that runs out before the month does.
@@ -92,7 +93,7 @@ final class SiteHealth implements Service {
 	 */
 	public function tests( $tests ): array {
 		$tests = (array) $tests;
-		foreach ( array( 'budget', 'transport', 'unknown', 'double_log', 'keys', 'runaway', 'forecast' ) as $test ) {
+		foreach ( array( 'budget', 'transport', 'unknown', 'double_log', 'keys', 'runaway', 'forecast', 'visitor_ip' ) as $test ) {
 			$tests['direct'][ 'axle_ai_guard_' . $test ] = array(
 				'label' => __( 'Axle AI Guard', 'axle-ai-guard' ),
 				'test'  => array( $this, 'test_' . $test ),
@@ -284,5 +285,35 @@ final class SiteHealth implements Service {
 				/* translators: %s: budget subjects. */
 				: sprintf( __( 'At the pace of the last seven days, the monthly budget of %s is used up before the month ends, and AI calls stop until the next one.', 'axle-ai-guard' ), implode( ', ', $crossing ) )
 		);
+	}
+
+	/**
+	 * The visitor rate limit cannot tell visitors apart because the site sits behind a proxy.
+	 *
+	 * @return array
+	 */
+	public function test_visitor_ip(): array {
+		$check = Context::proxy_check();
+		$limit = $this->policy->rate_limit( 'ip:0' );
+		$good  = 'ok' === $check['state'] || $limit <= 0;
+
+		if ( $good ) {
+			$label       = __( 'Visitors are told apart for the AI rate limit', 'axle-ai-guard' );
+			$description = __( 'The per visitor rate limit sees each visitor\'s own address, or it is off.', 'axle-ai-guard' );
+		} elseif ( 'missing' === $check['state'] ) {
+			$label = __( 'The visitor address header is not sent', 'axle-ai-guard' );
+			/* translators: %s: header name. */
+			$description = sprintf( __( 'AXLE_AI_GUARD_IP_HEADER names %s, but this request does not carry it. Visitors who are not logged in may all share one rate limit. Check the header name against your proxy or CDN.', 'axle-ai-guard' ), $check['header'] );
+		} else {
+			$label = __( 'All visitors may share one AI rate limit', 'axle-ai-guard' );
+			$hint  = '' !== $check['header']
+				/* translators: %s: header name. */
+				? sprintf( __( 'This request carries %1$s. Add define( \'AXLE_AI_GUARD_IP_HEADER\', \'%1$s\' ); to wp-config.php, and list your proxies in AXLE_AI_GUARD_TRUSTED_PROXIES.', 'axle-ai-guard' ), $check['header'] )
+				: __( 'Set AXLE_AI_GUARD_IP_HEADER in wp-config.php to the header your proxy uses, or turn the per visitor limit off.', 'axle-ai-guard' );
+			/* translators: 1: the address the server sees, 2: what to do. */
+			$description = sprintf( __( 'The server sees the connection from %1$s, which looks like a proxy or CDN. Every visitor who is not logged in counts against the same per visitor limit, so a front end AI feature can start failing under light traffic. %2$s', 'axle-ai-guard' ), '' !== $check['remote'] ? $check['remote'] : __( 'an unknown address', 'axle-ai-guard' ), $hint );
+		}
+
+		return self::result( 'visitor_ip', $good, $label, $description );
 	}
 }

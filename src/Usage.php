@@ -26,17 +26,77 @@ final class Usage {
 	public const HOUR_DAYS = 7;
 
 	/**
-	 * The day and month periods of a time.
+	 * The time zone the day and month periods run in: the site time zone.
+	 *
+	 * @return \DateTimeZone
+	 */
+	public static function timezone(): \DateTimeZone {
+		$zone = function_exists( 'wp_timezone' ) ? wp_timezone() : new \DateTimeZone( 'UTC' );
+
+		/**
+		 * Filters the time zone of the daily and monthly counters and of "Allow for today".
+		 * Default the site time zone, so "today" ends at the site's midnight. Return a
+		 * DateTimeZone, or a time zone name such as UTC to count in UTC as earlier versions did.
+		 * Changing it moves the day boundary: counters of the day in progress start again.
+		 *
+		 * @param \DateTimeZone|string $zone The site time zone.
+		 */
+		$filtered = apply_filters( 'axle_ai_guard_period_timezone', $zone );
+		if ( $filtered instanceof \DateTimeZone ) {
+			return $filtered;
+		}
+		$name = Hooks::str( $filtered, '' );
+		if ( '' !== $name ) {
+			try {
+				return new \DateTimeZone( $name );
+			} catch ( \Exception $e ) {
+				return $zone;
+			}
+		}
+
+		return $zone;
+	}
+
+	/**
+	 * Formats a time in the period time zone.
+	 *
+	 * @param string   $format A date() format.
+	 * @param int|null $time   Unix time, or now.
+	 * @return string
+	 */
+	public static function local( string $format, ?int $time = null ): string {
+		$date = new \DateTimeImmutable( '@' . ( null === $time ? time() : $time ) );
+
+		return $date->setTimezone( self::timezone() )->format( $format );
+	}
+
+	/**
+	 * The UTC time the site day of a time began, as a database datetime.
+	 *
+	 * @param int|null $time Unix time, or now.
+	 * @param bool     $month True for the start of the month.
+	 * @return string Y-m-d H:i:s in UTC.
+	 */
+	public static function start_utc( ?int $time = null, bool $month = false ): string {
+		$date  = new \DateTimeImmutable( '@' . ( null === $time ? time() : $time ) );
+		$local = $date->setTimezone( self::timezone() )->setTime( 0, 0, 0 );
+		if ( $month ) {
+			$local = $local->setDate( (int) $local->format( 'Y' ), (int) $local->format( 'n' ), 1 );
+		}
+
+		return $local->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+	}
+
+	/**
+	 * The day and month periods of a time, in the site time zone.
 	 *
 	 * @param int|null $time Unix time, or now.
 	 * @return array{day: string, month: string}
 	 */
 	public static function periods( ?int $time = null ): array {
-		$time = null === $time ? time() : $time;
-
 		return array(
-			'day'   => 'd:' . gmdate( 'Y-m-d', $time ),
-			'month' => 'm:' . gmdate( 'Y-m', $time ),
+			'day'   => 'd:' . self::local( 'Y-m-d', $time ),
+			'month' => 'm:' . self::local( 'Y-m', $time ),
 		);
 	}
 
@@ -214,7 +274,7 @@ final class Usage {
 	 * @return array<string, array{calls: int, cost: int, tokens: int}> Keyed by period.
 	 */
 	public function days( string $subject, int $from, int $to ): array {
-		return $this->range( 'd:', gmdate( 'Y-m-d', $from ), gmdate( 'Y-m-d', $to ), $subject );
+		return $this->range( 'd:', self::local( 'Y-m-d', $from ), self::local( 'Y-m-d', $to ), $subject );
 	}
 
 	/**
@@ -272,9 +332,9 @@ final class Usage {
 
 		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'n:%', 'n:' . gmdate( 'YmdHi', time() - HOUR_IN_SECONDS ), $limit ) );
 		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'h:%', 'h:' . gmdate( 'YmdH', time() - ( self::HOUR_DAYS + 1 ) * DAY_IN_SECONDS ), $limit ) );
-		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'g:%', 'g:' . gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ), $limit ) );
-		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'd:%', 'd:' . gmdate( 'Y-m-d', $cutoff ), $limit ) );
-		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'm:%', 'm:' . gmdate( 'Y-m', $cutoff ), $limit ) );
+		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'g:%', 'g:' . self::local( 'Y-m-d', time() - DAY_IN_SECONDS ), $limit ) );
+		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'd:%', 'd:' . self::local( 'Y-m-d', $cutoff ), $limit ) );
+		$deleted += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE period LIKE %s AND period < %s LIMIT %d', $table, 'm:%', 'm:' . self::local( 'Y-m', $cutoff ), $limit ) );
 
 		return $deleted;
 	}
