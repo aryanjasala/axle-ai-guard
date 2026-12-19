@@ -11,12 +11,14 @@ use AryanX\Axle\AiGuard\Calls;
 use AryanX\Axle\AiGuard\Cleanup;
 use AryanX\Axle\AiGuard\Detectors;
 use AryanX\Axle\AiGuard\KillSwitch;
+use AryanX\Axle\AiGuard\NetworkBudget;
 use AryanX\Axle\AiGuard\Forecast;
 use AryanX\Axle\AiGuard\Prices;
 use AryanX\Axle\AiGuard\Reports;
 use AryanX\Axle\AiGuard\Requests;
 use AryanX\Axle\AiGuard\Runaway;
 use AryanX\Axle\AiGuard\Settings;
+use AryanX\Axle\AiGuard\Usage;
 use WP_CLI;
 
 defined( 'ABSPATH' ) || exit;
@@ -517,6 +519,63 @@ final class Command {
 		}
 		/* translators: %s: subject. */
 		WP_CLI::success( sprintf( __( 'Rate limit of %s saved.', 'axle-ai-guard' ), $subject ) );
+	}
+
+	/**
+	 * Shows or sets the one monthly budget of a network.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--monthly-cost=<amount>]
+	 * : Money per month, in the currency of the main site. 0 is no limit.
+	 *
+	 * [--monthly-tokens=<n>]
+	 * : Tokens per month. 0 is no limit.
+	 *
+	 * [--share=<percent>]
+	 * : The most one site may use, as a percent of the budget. 0 is no cap per site.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp axle-ai-guard network-budget --monthly-cost=500 --share=10
+	 *     wp axle-ai-guard network-budget
+	 *
+	 * @subcommand network-budget
+	 *
+	 * @param array $args  Positional arguments.
+	 * @param array $assoc Options.
+	 */
+	public function network_budget( $args, $assoc ): void {
+		unset( $args );
+		if ( ! is_multisite() ) {
+			WP_CLI::error( __( 'This is not a multisite network.', 'axle-ai-guard' ) );
+			return;
+		}
+		$values = array();
+		if ( isset( $assoc['monthly-cost'] ) ) {
+			$values['monthly_cost'] = Prices::to_micros( $assoc['monthly-cost'] );
+		}
+		if ( isset( $assoc['monthly-tokens'] ) ) {
+			$values['monthly_tokens'] = (int) $assoc['monthly-tokens'];
+		}
+		if ( isset( $assoc['share'] ) ) {
+			$values['share_percent'] = (int) $assoc['share'];
+		}
+		$budget = $values ? NetworkBudget::save( $values ) : NetworkBudget::get();
+		$used   = ( new NetworkBudget( new Usage() ) )->used();
+		WP_CLI\Utils\format_items(
+			'table',
+			array(
+				array(
+					'monthly_cost'   => $budget['monthly_cost'] / 1000000,
+					'monthly_tokens' => $budget['monthly_tokens'],
+					'share_percent'  => $budget['share_percent'],
+					'used_cost'      => $used['cost'] / 1000000,
+					'used_tokens'    => $used['tokens'],
+				),
+			),
+			array( 'monthly_cost', 'monthly_tokens', 'share_percent', 'used_cost', 'used_tokens' )
+		);
 	}
 
 	/**
