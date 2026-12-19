@@ -122,6 +122,21 @@ final class CliTest extends GuardTestCase {
 		$this->assertStringContainsString( 'use --from=admin', $message );
 	}
 
+	public function test_reuse_set_opts_a_plugin_in_and_clear_bumps_the_generation(): void {
+		$this->command()->reuse( array( 'set', 'seo-writer' ), array( 'minutes' => '45' ) );
+		$this->assertSame( 45, $this->settings->policy( 'plugin:seo-writer' )['reuse_minutes'] );
+
+		$message = self::refusal(
+			function () {
+				$this->command()->reuse( array( 'set', 'seo-writer' ), array() );
+			}
+		);
+		$this->assertStringContainsString( 'reuse set <plugin>', $message );
+
+		$this->command()->reuse( array( 'clear' ), array() );
+		$this->assertSame( 1, (int) get_option( 'axle_ai_guard_reuse_gen', 0 ) );
+	}
+
 	public function test_no_command_declares_a_flag_wp_cli_keeps_for_itself(): void {
 		// WP-CLI's global parameters: it takes these flags itself and never passes them to a command.
 		$global = array( 'path', 'url', 'ssh', 'ssh-args', 'http', 'blog', 'user', 'skip-plugins', 'skip-themes', 'skip-packages', 'require', 'exec', 'context', 'color', 'debug', 'prompt', 'quiet', 'allow-root', 'alias', 'assume-https' );
