@@ -87,6 +87,13 @@ final class Guard implements Service {
 	private Alerts $alerts;
 
 	/**
+	 * Reuse of identical answers.
+	 *
+	 * @var Reuse
+	 */
+	private Reuse $reuse;
+
+	/**
 	 * Calls that have a pending row, innermost last.
 	 *
 	 * @var array<int, array<string, mixed>>
@@ -117,8 +124,9 @@ final class Guard implements Service {
 	 * @param Prices     $prices    Prices.
 	 * @param Calls      $calls     The call log.
 	 * @param Alerts     $alerts    Alerts.
+	 * @param Reuse|null $reuse     Reuse of identical answers, or a new one.
 	 */
-	public function __construct( Settings $settings, Policy $policy, KillSwitch $kill, Detectors $detectors, Prices $prices, Calls $calls, Alerts $alerts ) {
+	public function __construct( Settings $settings, Policy $policy, KillSwitch $kill, Detectors $detectors, Prices $prices, Calls $calls, Alerts $alerts, ?Reuse $reuse = null ) {
 		$this->settings  = $settings;
 		$this->policy    = $policy;
 		$this->kill      = $kill;
@@ -126,6 +134,7 @@ final class Guard implements Service {
 		$this->prices    = $prices;
 		$this->calls     = $calls;
 		$this->alerts    = $alerts;
+		$this->reuse     = $reuse ?? new Reuse( $settings );
 	}
 
 	/**
@@ -338,6 +347,9 @@ final class Guard implements Service {
 					'redacted' => array(),
 					'http'     => array(),
 					'hold'     => $held['hold'],
+					'reuse'    => $this->reuse->plan( $call, $profile ),
+					'reused'   => null,
+					'store'    => null,
 				);
 
 				/**
@@ -380,6 +392,37 @@ final class Guard implements Service {
 				$this->policy->release( $frame['hold'] ?? null );
 				$cost = $this->prices->cost( (string) $call['provider'], (string) $call['model'], $result['prompt'], $result['completion'], $result['thought'] );
 
+				$saved = null;
+				if ( is_array( $frame['reused'] ?? null ) ) {
+					// A stored answer: the provider was not called, so nothing is counted against the budgets.
+					$saved  = array(
+						'cost'   => (int) $frame['reused']['cost'],
+						'tokens' => (int) $frame['reused']['tokens'],
+					);
+					$cost   = 0;
+					$result = array_merge(
+						$result,
+						array(
+							'prompt'     => 0,
+							'completion' => 0,
+							'thought'    => 0,
+							'total'      => 0,
+						)
+					);
+				} elseif ( is_array( $frame['store'] ?? null ) ) {
+					$this->reuse->put(
+						(string) $frame['store']['key'],
+						array_merge(
+							(array) $frame['store']['entry'],
+							array(
+								'cost'   => $cost,
+								'tokens' => (int) $result['total'],
+							)
+						),
+						(int) $frame['store']['minutes']
+					);
+				}
+
 				$row = array_merge(
 					$frame['http'],
 					array(
@@ -395,7 +438,10 @@ final class Guard implements Service {
 						'currency'          => $this->prices->currency(),
 					)
 				);
-				$row = $this->with_redactions( $frame, $row );
+				$row = $this->with_redactions( $frame, $row, $saved ? array( 'reused' => $saved ) : array() );
+				if ( $saved ) {
+					$this->policy->record_reuse( $saved['tokens'], $saved['cost'] );
+				}
 				$this->calls->update( (int) $frame['id'], $row );
 				$this->policy->record( $call, $result['total'], $cost );
 
@@ -472,6 +518,76 @@ final class Guard implements Service {
 	 */
 	public function set_sending( bool $sending ): void {
 		$this->sending = $sending;
+	}
+
+	/**
+	 * The stored answer for the request the transport is about to send, if the innermost call
+	 * may reuse one. On a miss it remembers the key, so the answer is stored when the call ends.
+	 *
+	 * @param string $uri  Request address.
+	 * @param string $body Request body.
+	 * @return array{status: int, headers: array, body: string, cost: int, tokens: int}|null
+	 */
+	public function reuse_lookup( string $uri, string $body ): ?array {
+		if ( ! $this->frames ) {
+			return null;
+		}
+		$index = count( $this->frames ) - 1;
+		$frame = $this->frames[ $index ];
+		if ( empty( $frame['reuse'] ) ) {
+			return null;
+		}
+
+		$key   = $this->reuse->key( $frame['call'], $uri, $body );
+		$entry = $this->reuse->get( $key );
+		if ( $entry ) {
+			$this->frames[ $index ]['reused'] = $entry;
+
+			/**
+			 * Fires when a call is answered from a stored answer and the provider is not called.
+			 *
+			 * @param int   $id    Row id of the call.
+			 * @param int   $cost  What the original call cost, in micro-units: what this one saved.
+			 * @param array $call  Call details.
+			 */
+			do_action( 'axle_ai_guard_answer_reused', (int) $frame['id'], $entry['cost'], $frame['call'] );
+
+			return $entry;
+		}
+
+		$this->frames[ $index ]['store'] = array(
+			'key'     => $key,
+			'minutes' => (int) $frame['reuse'],
+			'entry'   => array(),
+		);
+
+		return null;
+	}
+
+	/**
+	 * Keeps the answer the provider gave to the innermost call, to store when the call ends well.
+	 *
+	 * @param int    $status  HTTP status.
+	 * @param array  $headers Response headers.
+	 * @param string $body    Response body.
+	 */
+	public function reuse_keep( int $status, array $headers, string $body ): void {
+		if ( ! $this->frames ) {
+			return;
+		}
+		$index = count( $this->frames ) - 1;
+		if ( ! is_array( $this->frames[ $index ]['store'] ?? null ) ) {
+			return;
+		}
+		if ( 200 !== $status ) {
+			$this->frames[ $index ]['store'] = null;
+			return;
+		}
+		$this->frames[ $index ]['store']['entry'] = array(
+			'status'  => $status,
+			'headers' => $headers,
+			'body'    => $body,
+		);
 	}
 
 	/**
@@ -897,15 +1013,18 @@ final class Guard implements Service {
 	 *
 	 * @param array $frame Frame.
 	 * @param array $row   Row columns.
+	 * @param array $extra Extra profile keys, such as what a reused answer saved.
 	 * @return array
 	 */
-	private function with_redactions( array $frame, array $row ): array {
-		if ( $frame['redacted'] && $frame['id'] ) {
+	private function with_redactions( array $frame, array $row, array $extra = array() ): array {
+		if ( ( $frame['redacted'] || $extra ) && $frame['id'] ) {
 			$current = $this->calls->get( (int) $frame['id'] );
 			$profile = $current ? (array) $current['profile'] : array();
 
-			$profile['redacted'] = $frame['redacted'];
-			$row['profile']      = $profile;
+			if ( $frame['redacted'] ) {
+				$profile['redacted'] = $frame['redacted'];
+			}
+			$row['profile'] = array_merge( $profile, $extra );
 		}
 
 		return $row;
