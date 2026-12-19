@@ -1885,11 +1885,11 @@ final class Page implements Service {
 		}
 
 		if ( $result['callers'] ) {
-			echo '<table class="widefat striped aag-table"><thead><tr><th scope="col">' . esc_html__( 'Plugin', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Calls it would have changed', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
+			echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Plugins the rule would have changed', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table"><thead><tr><th scope="col">' . esc_html__( 'Plugin', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Calls it would have changed', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
 			foreach ( $result['callers'] as $caller => $count ) {
 				echo '<tr><th scope="row">' . esc_html( (string) $caller ) . '</th><td>' . esc_html( number_format_i18n( (int) $count ) ) . '</td></tr>';
 			}
-			echo '</tbody></table>';
+			echo '</tbody></table></div>';
 		}
 
 		if ( $result['sample'] ) {
