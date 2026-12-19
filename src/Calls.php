@@ -182,6 +182,25 @@ final class Calls {
 	}
 
 	/**
+	 * Rows for a replay, oldest first: only the columns a replay reads.
+	 *
+	 * @param string $since UTC datetime, included.
+	 * @param int    $after Return rows with a higher id than this.
+	 * @param int    $limit Most rows.
+	 * @return array<int, array<string, mixed>> With the profile decoded.
+	 */
+	public function replay_rows( string $since, int $after, int $limit ): array {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( 'SELECT id, started_at, caller_slug, status, block_rule, profile FROM %i WHERE started_at >= %s AND id > %d ORDER BY id ASC LIMIT %d', Schema::table( 'calls' ), $since, $after, max( 1, $limit ) ),
+			ARRAY_A
+		);
+
+		return array_map( array( self::class, 'decode' ), is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
 	 * Distinct values of a column, for filters.
 	 *
 	 * @param string $column caller_slug, provider, model or context.

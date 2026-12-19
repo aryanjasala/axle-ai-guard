@@ -25,6 +25,16 @@ Modes: **Off**, **Alert only** (the default for installs that existed before thi
 
 The **forecast** takes the average daily use of the last 7 days and says when each monthly budget (site and plugins that have one) runs out. A daily job alerts once per month and budget when that day falls before the month ends. Hour counters are kept for 8 days.
 
+## Test a rule against recent calls
+
+On Data rules, **Test a rule against recent calls** takes a detector, a mode (log, redact or block) and a number of days (1 to 30, default 7), and says what that mode would have done to the calls already in the log: "This rule would have blocked 14 of 612 calls in the last 7 days, from 3 plugins", with the plugins, their counts and the latest calls. Nothing is changed and nothing is sent. A button then switches the detector to that mode, and the card keeps a button that switches it back (for a week).
+
+The log keeps which rules found something and how many matches, never the text, so a data rule can only be replayed for calls made while it was on (log, redact or block). Calls made while it was off count as not matching, and the card says so when the detector is off now. Calls with no record of what they carried (blocked before the scan, too large to scan, made by an older version) are counted separately and left out. A window with more than 5,000 calls is cut (`axle_ai_guard_replay_max_calls`) and says so.
+
+On Budgets and limits, **Test a budget against recent days** takes a limit and an amount and lists the days it would have been used up, from the day counters (a monthly limit shows the day the month's total passed it). It shows days, not calls: the counters keep no per-call times.
+
+Rate limits are not replayed: the minute counters are deleted within the hour.
+
 ## Try your rules
 
 On Data rules, paste text, pick a plugin and a context, and see the text with every match marked and labelled with its detector and mode, the outcome (sent as it is, sent redacted, blocked) and the rule that decided. It runs the live detection path (`Guard::data_check()`, so `axle_ai_guard_policy` applies too). The text is posted to the page and answered in the same request: it is not stored and not sent anywhere.
@@ -55,10 +65,10 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 
 ## Budgets, rate limits and costs
 
-- Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
+- Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Days and months follow the site time zone (`axle_ai_guard_period_timezone`), and so does Allow for today. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
 - Before a call: blocked when a budget is already used up (prevent filter), or when usage plus the estimate goes past it (before event). The estimate is characters / 4 plus the max output tokens when the caller set them (`axle_ai_guard_token_estimator`).
 - After a call: counters go up with `INSERT ... ON DUPLICATE KEY UPDATE x = x + n`, so parallel requests never lose a count. Crossing the soft share (80%) and the limit each fire an action and an alert. Calls already running can go past a limit by their own size.
-- Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous IP 5. 0 is off. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
+- Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous visitor 5. 0 is off. A visitor who is not logged in is counted under a salted hash of the full address (never the anonymised /24 the call log shows). Behind a proxy or CDN, name the header with `AXLE_AI_GUARD_IP_HEADER` and list the proxies in `AXLE_AI_GUARD_TRUSTED_PROXIES`, or every visitor shares one limit; Site Health warns when the server only sees a private or proxy address. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
 - Cost = prompt tokens x input price + completion tokens x output price + thought tokens x thought price, per million. The price table ships with list prices; keys ending in `*` match every model id that starts with the rest, and the longest match wins.
 
 ## Usage per user and role
@@ -83,19 +93,22 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 | `axle_ai_guard_context` | `( string $context )` | admin, front, cron, rest, ajax or cli |
 | `axle_ai_guard_policy` | `( array $decision, array $call, string $phase )` | Final allow or block. `$decision` has `allow`, `rule`, `message`; `$phase` is pre, model, estimate or data |
 | `axle_ai_guard_budget` | `( array $budget, string $subject )` | `daily_tokens`, `monthly_tokens`, `daily_cost`, `monthly_cost` (micro-units); 0 is none |
-| `axle_ai_guard_rate_limit` | `( int $limit, string $subject )` | Calls per minute for `global`, `plugin:<caller>`, `user:<id>`, `ip:<address>` |
+| `axle_ai_guard_rate_limit` | `( int $limit, string $subject )` | Calls per minute for `global`, `plugin:<caller>`, `user:<id>`, `ip:<hash of the address>` |
 | `axle_ai_guard_soft_limit_ratio` | `( float $ratio, string $subject )` | Share of a budget that sends the soft alert. Default 0.8 |
 | `axle_ai_guard_token_estimator` | `( int $estimate, int $chars, int $max_tokens, array $call )` | Estimated tokens before a call |
 | `axle_ai_guard_prices` | `( array $table )` | Prices per million tokens keyed by `provider/model` |
 | `axle_ai_guard_cost` | `( int $cost, string $provider, string $model, array $tokens )` | Cost of a call in micro-units |
 | `axle_ai_guard_currency` | `( string $code )` | ISO 4217 code. Default from the settings, USD |
 | `axle_ai_guard_detectors` | `( array $detectors )` | Add or change detectors: `label`, `default` mode, `match` callback returning the matched strings |
+| `axle_ai_guard_replay_days` | `( int $days )` | Default days a rule or budget is tested against. Default 7, at most 30 |
+| `axle_ai_guard_replay_max_calls` | `( int $max )` | Most calls one test reads. Default 5000, 100 to 50000 |
 | `axle_ai_guard_rule_mode` | `( string $mode, string $detector, string $caller )` | Mode per detector and caller |
 | `axle_ai_guard_secret_option_names` | `( string[] $names )` | Options whose values must never be sent |
 | `axle_ai_guard_redact_placeholder` | `( string $placeholder, string $detector )` | Default `[redacted:<detector>]` |
 | `axle_ai_guard_provider_body_rewriters` | `( array $rewriters )` | Callables `( array $body, callable $redact ): ?array`, one per body format |
 | `axle_ai_guard_provider_hosts` | `( array $hosts )` | Provider id keyed by host, or host and path prefix, for direct-call monitoring |
-| `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is anonymised for the per-visitor limit. Empty skips the limit |
+| `axle_ai_guard_period_timezone` | `( DateTimeZone|string $zone )` | The time zone of the daily and monthly counters and Allow for today. Default the site time zone. Return `UTC` for the old behaviour |
+| `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is hashed for the per-visitor limit and anonymised for the log. Empty skips the limit |
 | `axle_ai_guard_ip_header` | `( string $header )` | `$_SERVER` key of the header that carries the real client address. Default the `AXLE_AI_GUARD_IP_HEADER` constant, else none |
 | `axle_ai_guard_trusted_proxies` | `( string[] $proxies )` | Addresses or CIDR ranges allowed to set that header. Default the `AXLE_AI_GUARD_TRUSTED_PROXIES` constant |
 | `axle_ai_guard_allowance_calls` | `( int $calls, int $asked )` | Calls "Allow for today" gives. Default 20, between 1 and 1000 |
@@ -149,6 +162,7 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 | `axle_ai_guard_budget_soft_reached` | `( string $subject, string $limit, int $used, int $budget )` | Usage passed the soft share |
 | `axle_ai_guard_budget_hard_reached` | `( string $subject, string $limit, int $used, int $budget )` | Usage reached a limit |
 | `axle_ai_guard_rate_limited` | `( string $subject, int $limit, array $call )` | A call went over a rate limit |
+| `axle_ai_guard_rule_mode_changed` | `( string $detector, string $mode, string $previous, int $user_id )` | A data rule changed mode from the test card, or was switched back |
 | `axle_ai_guard_kill_switch_on` | `( string $scope, string $subject, array $info )` | A switch was turned on (scope `network` for the network switch) |
 | `axle_ai_guard_kill_switch_off` | `( string $scope, string $subject, int $user_id )` | A switch was turned off |
 | `axle_ai_guard_new_caller_seen` | `( array $caller, string $mode )` | A caller made its first call |
@@ -247,6 +261,8 @@ wp axle-ai-guard limit set <global|plugin:caller|plugins|users|ips> --per-minute
 wp axle-ai-guard rules list [--format=<format>]
 wp axle-ai-guard rules set <detector> <off|log|redact|block>
 wp axle-ai-guard rules test <text|-> [--plugin=<caller>] [--from=<context>]
+wp axle-ai-guard replay rule <detector> <log|redact|block> [--days=<n>] [--format=<format>]
+wp axle-ai-guard replay budget <global|plugin:caller> <daily_tokens|monthly_tokens|daily_cost|monthly_cost> <amount> [--days=<n>] [--format=<format>]
 wp axle-ai-guard runaway [status|resume <caller>|dismiss <caller>] [--raise-limit] [--format=<format>]
 wp axle-ai-guard prices list [--format=<format>]
 wp axle-ai-guard prices set <provider/model> --input=<price> --output=<price> [--thought=<price>]
@@ -292,7 +308,7 @@ Uninstalling removes the tables, options, transients, cron event and capability 
 
 ## Privacy
 
-User IDs and anonymised visitor IP addresses are personal data, as are previews and stored prompts when they are on (redacted). **Tools > Export Personal Data** lists a user's calls; **Tools > Erase Personal Data** removes the user, IP address, preview and stored prompt and keeps the record that a call happened, so totals stay right. The Users and roles report reads the call log, so an erased user moves to No user in it. The Get started card is hidden per user with a user meta value, removed on uninstall. Settings > Privacy gets suggested text. The only outgoing request the plugin makes is the optional alert webhook.
+User IDs and anonymised visitor IP addresses are personal data (the per-visitor rate limit uses a salted hash of the full address in a minute counter that is deleted within the hour), as are previews and stored prompts when they are on (redacted). **Tools > Export Personal Data** lists a user's calls; **Tools > Erase Personal Data** removes the user, IP address, preview and stored prompt and keeps the record that a call happened, so totals stay right. The Users and roles report reads the call log, so an erased user moves to No user in it. The Get started card is hidden per user with a user meta value, removed on uninstall. Settings > Privacy gets suggested text. The only outgoing request the plugin makes is the optional alert webhook.
 
 ## Limits
 

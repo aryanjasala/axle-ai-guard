@@ -590,6 +590,102 @@ final class Command {
 	}
 
 	/**
+	 * Tests a data rule or a budget against the last days of calls, changing nothing.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <kind>
+	 * : rule or budget.
+	 *
+	 * <target>
+	 * : For rule, a detector id from "rules list". For budget, global or plugin:<caller>.
+	 *
+	 * <value>
+	 * : For rule, the mode to test: log, redact or block. For budget, the limit to test: daily_tokens, monthly_tokens, daily_cost or monthly_cost.
+	 *
+	 * [<amount>]
+	 * : For budget, the limit: tokens, or money in the site currency.
+	 *
+	 * [--days=<days>]
+	 * : Days back, 1 to 30. Default 7.
+	 *
+	 * [--format=<format>]
+	 * : table, json or yaml.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp axle-ai-guard replay rule email block
+	 *     wp axle-ai-guard replay rule user_email block --days=14 --format=json
+	 *     wp axle-ai-guard replay budget plugin:seo-writer daily_cost 2.50
+	 *
+	 * @param array $args  Positional arguments.
+	 * @param array $assoc Options.
+	 */
+	public function replay( $args, $assoc ): void {
+		$replay = $this->reports->replay();
+		$kind   = (string) ( $args[0] ?? '' );
+		$days   = isset( $assoc['days'] ) ? absint( $assoc['days'] ) : 0;
+		$format = (string) ( $assoc['format'] ?? 'table' );
+
+		if ( 'rule' === $kind ) {
+			$result = $replay->data_rule( sanitize_text_field( (string) ( $args[1] ?? '' ) ), strtolower( (string) ( $args[2] ?? '' ) ), $days );
+			if ( ! $result ) {
+				WP_CLI::error( __( 'Give a detector id from "rules list" and a mode to test: log, redact or block.', 'axle-ai-guard' ) );
+				return;
+			}
+			if ( 'table' !== $format ) {
+				WP_CLI::line( (string) wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+				return;
+			}
+			/* translators: 1: detector, 2: mode, 3: calls it would change, 4: calls with a record, 5: days, 6: plugins. */
+			WP_CLI::log( sprintf( __( '%1$s in %2$s mode would have changed %3$d of %4$d calls in the last %5$d days, from %6$d plugins.', 'axle-ai-guard' ), $result['detector'], $result['mode'], $result['would_change'], $result['scanned'], $result['days'], count( $result['callers'] ) ) );
+			$rows = array();
+			foreach ( $result['callers'] as $caller => $count ) {
+				$rows[] = array(
+					'plugin' => $caller,
+					'calls'  => $count,
+				);
+			}
+			if ( $rows ) {
+				\WP_CLI\Utils\format_items( 'table', $rows, array( 'plugin', 'calls' ) );
+			}
+			if ( $result['not_scanned'] ) {
+				/* translators: %d: calls. */
+				WP_CLI::log( sprintf( __( '%d calls have no record of what they carried and are left out.', 'axle-ai-guard' ), $result['not_scanned'] ) );
+			}
+			if ( 'off' === $result['current_mode'] ) {
+				WP_CLI::warning( __( 'This detector is off now. Calls made while it was off count as not matching. Turn it on in log mode and test again later.', 'axle-ai-guard' ) );
+			}
+			return;
+		}
+
+		if ( 'budget' === $kind ) {
+			$limit  = (string) ( $args[2] ?? '' );
+			$amount = false !== strpos( $limit, 'cost' ) ? Prices::to_micros( $args[3] ?? '' ) : absint( $args[3] ?? 0 );
+			$result = $replay->budget( sanitize_text_field( (string) ( $args[1] ?? '' ) ), $limit, $amount, $days );
+			if ( ! $result ) {
+				WP_CLI::error( __( 'Give global or plugin:<caller>, a limit (daily_tokens, monthly_tokens, daily_cost or monthly_cost) and an amount above zero.', 'axle-ai-guard' ) );
+				return;
+			}
+			if ( 'table' !== $format ) {
+				WP_CLI::line( (string) wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+				return;
+			}
+			/* translators: 1: limit, 2: subject, 3: days it would have been used up, 4: days with usage. */
+			WP_CLI::log( sprintf( __( 'A %1$s of that size for %2$s would have been used up on %3$d of %4$d days with usage.', 'axle-ai-guard' ), $result['limit'], $result['subject'], count( $result['reached'] ), $result['days_seen'] ) );
+			foreach ( $result['reached'] as $day ) {
+				WP_CLI::log( '  ' . $day );
+			}
+			return;
+		}
+
+		WP_CLI::error( __( 'The first argument is rule or budget.', 'axle-ai-guard' ) );
+	}
+
+	/**
 	 * Lists or sets prices, resets them or recalculates costs.
 	 *
 	 * ## OPTIONS

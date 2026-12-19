@@ -238,6 +238,34 @@ test.describe( 'Axle AI Guard', () => {
 		expect( lastCall() ).toMatchObject( { status: 'blocked', rule: 'data:user_email' } );
 	} );
 
+	test( 'a rule is tested against recent calls first, then switched, and switched back', async ( { page } ) => {
+		await call( 'caller-a', 'Write a welcome note for admin@example.com, who joined today.' );
+		await call( 'caller-b', 'Send a reminder to admin@example.com.' );
+		await call( 'caller-a', 'Write a short tagline for a coffee shop.' );
+
+		const replay = JSON.parse( wp( 'axle-ai-guard', 'replay', 'rule', 'user_email', 'block', '--format=json' ) );
+		expect( replay ).toMatchObject( { matched: 2, would_change: 2, scanned: 3, current_mode: 'redact' } );
+		expect( replay.callers ).toEqual( { 'caller-a': 1, 'caller-b': 1 } );
+
+		await page.goto( `${ SCREEN }&tab=rules` );
+		await page.getByLabel( 'Detector', { exact: true } ).selectOption( 'user_email' );
+		await page.getByLabel( 'Mode to test' ).selectOption( 'block' );
+		await page.getByRole( 'button', { name: 'Test the rule' } ).click();
+		const result = page.locator( '#aag-replay .aag-test-result' );
+		await expect( result ).toContainText( 'would have blocked 2 of 3 calls' );
+		await expect( result ).toContainText( 'from 2 plugins' );
+		await expect( result ).toContainText( 'What this cannot tell you' );
+		expect( option( 'axle_ai_guard_rules' ) ).toBeNull();
+
+		await result.getByRole( 'button', { name: /Switch Emails of registered users to block/ } ).click();
+		await expect( page.locator( '.notice-success' ) ).toContainText( 'The rule has a new mode' );
+		expect( option( 'axle_ai_guard_rules' ).detectors.user_email ).toBe( 'block' );
+
+		await page.getByRole( 'button', { name: 'Switch back to redact' } ).click();
+		await expect( page.locator( '.notice-success' ) ).toContainText( 'back to its earlier mode' );
+		expect( option( 'axle_ai_guard_rules' ).detectors.user_email ).toBe( 'redact' );
+	} );
+
 	test( 'a password hash is blocked by default', async () => {
 		const result = await call( 'caller-a', 'Why does $P$BIRXVj/ZG0YRiBH8gnRy0chBx67WuK/ not log in?' );
 		expect( result.ok ).toBe( false );
