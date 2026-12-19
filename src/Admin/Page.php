@@ -1536,7 +1536,8 @@ final class Page implements Service {
 		$amount  = '';
 		$days    = Replay::days();
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
-		if ( isset( $_POST['aag_budget_replay'] ) && check_admin_referer( 'axle_ai_guard_budget_replay' ) ) {
+		if ( isset( $_POST['aag_budget_replay'] ) ) {
+			check_admin_referer( 'axle_ai_guard_budget_replay' );
 			$subject = isset( $_POST['subject'] ) ? sanitize_text_field( wp_unslash( $_POST['subject'] ) ) : 'global';
 			$limit   = isset( $_POST['limit'] ) ? sanitize_key( wp_unslash( $_POST['limit'] ) ) : 'daily_cost';
 			$amount  = isset( $_POST['amount'] ) ? sanitize_text_field( wp_unslash( $_POST['amount'] ) ) : '';
@@ -1773,7 +1774,8 @@ final class Page implements Service {
 		$mode   = 'block';
 		$days   = Replay::days();
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
-		if ( isset( $_POST['aag_replay'] ) && check_admin_referer( 'axle_ai_guard_replay' ) ) {
+		if ( isset( $_POST['aag_replay'] ) ) {
+			check_admin_referer( 'axle_ai_guard_replay' );
 			$id   = isset( $_POST['detector'] ) ? sanitize_text_field( wp_unslash( $_POST['detector'] ) ) : '';
 			$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : 'block';
 			$days = Replay::days( isset( $_POST['days'] ) ? absint( wp_unslash( $_POST['days'] ) ) : 0 );
