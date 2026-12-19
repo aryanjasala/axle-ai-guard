@@ -40,6 +40,7 @@ Since WordPress 7.0 any plugin can call an AI provider through the WordPress AI 
 - Usage per user and role: who triggered the calls, with calls, tokens and cost per currency, for today, 7 or 30 days, this month or last month. Each user counts under their first role, so the role totals add up. Download it as CSV (login names, no email addresses). When someone is erased, their calls move to No user
 - Money and token budgets: daily and monthly, for the site and per plugin, in the site currency. Alert at 80%, block at 100%. Parallel requests never lose a count
 - Rate limits: per plugin, per logged-in user, per visitor IP address (so a chatbot cannot become a free AI proxy) and for the site
+- One budget for a network: on multisite, a monthly budget for every site together, with an optional share per site. A site that uses its share is stopped and the others keep running; a network that uses the lot stops every site. Alert at 80 percent
 - Kill switches: site, plugin, provider or context (no AI on the front end), from the screen, WP-CLI, an ability or a wp-config.php constant. Network switch on multisite. Optional auto-trip on the monthly budget or an error spike
 - Call log: caller and the file it was traced to, context, user, provider, model, tokens, estimated cost, timing and HTTP status. A data profile instead of the prompt; previews and a redacted prompt store are opt-in
 - Rules per plugin: allowed contexts, providers, models and roles, file attachments, and approval for plugins making their first call

@@ -61,6 +61,10 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 - Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous IP 5. 0 is off. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
 - Cost = prompt tokens x input price + completion tokens x output price + thought tokens x thought price, per million. The price table ships with list prices; keys ending in `*` match every model id that starts with the rest, and the longest match wins.
 
+### One budget for a network
+
+On multisite, **Network Admin > Settings > AI Guard** has a **Network budget**: money and tokens per month for the whole network, and an optional share, the most one site may use as a percent of the budget. A site that has used its share is stopped, and the other sites keep running. When the whole network passes the budget every site is stopped. The screen shows what is used and what is left. The network total is one counter on the main site, written next to each site's own counter, and nothing extra is read or written until a network budget is set. Money is in the currency of the main site. A soft alert goes out once a month when the network passes 80 percent. `wp axle-ai-guard network-budget` shows or sets it.
+
 ## Usage per user and role
 
 **Tools > AI Guard > Users and roles** shows who triggered the AI calls, for today, the last 7 days, the last 30 days, this month or last month (UTC). It reads the call log, so every call keeps the currency it was priced in: cost is listed per currency and never added across currencies.
@@ -82,6 +86,8 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 | `axle_ai_guard_caller` | `( array $guess, array $frames )` | Override who made a call: `type`, `slug`, `file`, `line` |
 | `axle_ai_guard_context` | `( string $context )` | admin, front, cron, rest, ajax or cli |
 | `axle_ai_guard_policy` | `( array $decision, array $call, string $phase )` | Final allow or block. `$decision` has `allow`, `rule`, `message`; `$phase` is pre, model, estimate or data |
+| `axle_ai_guard_network_budget` | `( array $budget )` | The network budget: `monthly_tokens`, `monthly_cost` (micro-units), `share_percent` |
+| `axle_ai_guard_network_soft_ratio` | `( float $ratio )` | Share of the network budget at which the alert goes out. Default 0.8 |
 | `axle_ai_guard_budget` | `( array $budget, string $subject )` | `daily_tokens`, `monthly_tokens`, `daily_cost`, `monthly_cost` (micro-units); 0 is none |
 | `axle_ai_guard_rate_limit` | `( int $limit, string $subject )` | Calls per minute for `global`, `plugin:<caller>`, `user:<id>`, `ip:<address>` |
 | `axle_ai_guard_soft_limit_ratio` | `( float $ratio, string $subject )` | Share of a budget that sends the soft alert. Default 0.8 |
@@ -137,6 +143,8 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 
 | Hook | Arguments | When |
 | --- | --- | --- |
+| `axle_ai_guard_network_budget_saved` | `( array $budget, int $user_id )` | The network budget was saved |
+| `axle_ai_guard_network_budget_soft_reached` | `( string $limit, int $used, int $budget )` | The network passed the soft share of its monthly budget |
 | `axle_ai_guard_access_requested` | `( array $request )` | A blocked person asked for more AI |
 | `axle_ai_guard_allowance_granted` | `( int $user_id, int $calls, int $by, array $request )` | An admin allowed a person for today |
 | `axle_ai_guard_allowance_used` | `( int $user_id, string $rule, int $left, array $call )` | A call went ahead on an allowance |
@@ -243,6 +251,7 @@ wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--from=<context>]
 wp axle-ai-guard switches [--format=<format>]
 wp axle-ai-guard budget list [--format=<format>]
 wp axle-ai-guard budget set <global|plugin:caller> [--daily-tokens=<n>] [--monthly-tokens=<n>] [--daily-cost=<amount>] [--monthly-cost=<amount>]
+wp axle-ai-guard network-budget [--monthly-cost=<amount>] [--monthly-tokens=<n>] [--share=<percent>]
 wp axle-ai-guard limit set <global|plugin:caller|plugins|users|ips> --per-minute=<n>
 wp axle-ai-guard rules list [--format=<format>]
 wp axle-ai-guard rules set <detector> <off|log|redact|block>
@@ -285,6 +294,7 @@ With no `--plugin`, `--provider` or `--from`, `kill` and `resume` work the switc
 | `axle_ai_guard_seen_callers` | Callers and their approval status |
 | `axle_ai_guard_db_version` | Schema version |
 | `axle_ai_guard_network_kill` (network option) | The network switch |
+| `axle_ai_guard_network_budget` (network option) | The network budget |
 | `axle_ai_guard_manage` capability | Given to Administrator on activation |
 | `axle_ai_guard_cleanup` cron event | Daily clean-up, in batches of 1,000 rows |
 
@@ -301,6 +311,6 @@ User IDs and anonymised visitor IP addresses are personal data, as are previews 
 - Redaction only reaches providers that send through the AI Client transport.
 - Images, audio and PDFs are not scanned.
 - Streaming is not covered (the AI Client does not stream in 7.1).
-- On multisite, budgets are per site; the network has a kill switch and a summary, not a shared budget.
+- On multisite, site budgets are per site; the network has a kill switch, one monthly budget with an optional share per site, and a summary.
 - Prices are a local table, not a live feed.
 - Runaway protection is per site. It checks every 10th call, so a runaway is caught within 10 calls of the threshold.
