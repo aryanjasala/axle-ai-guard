@@ -303,4 +303,5 @@ User IDs and anonymised visitor IP addresses are personal data, as are previews 
 - Streaming is not covered (the AI Client does not stream in 7.1).
 - On multisite, budgets are per site; the network has a kill switch and a summary, not a shared budget.
 - Prices are a local table, not a live feed.
+- Direct call monitoring watches the provider hosts the plugin knows and the hosts that connectors expose in their own data. A connector that does not expose a host is not watched.
 - Runaway protection is per site. It checks every 10th call, so a runaway is caught within 10 calls of the threshold.
