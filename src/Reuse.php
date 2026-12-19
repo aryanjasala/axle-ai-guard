@@ -179,6 +179,13 @@ final class Reuse {
 	 * of them match again.
 	 */
 	public function clear(): void {
+		self::forget();
+	}
+
+	/**
+	 * Forgets every stored answer without needing an instance, for the privacy eraser.
+	 */
+	public static function forget(): void {
 		update_option( self::GENERATION, (int) get_option( self::GENERATION, 0 ) + 1, false );
 
 		/**
