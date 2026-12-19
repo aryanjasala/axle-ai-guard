@@ -65,9 +65,17 @@ namespace WordPress\AiClient\Providers\Http\DTO {
 			/** @var string|null */
 			private $body;
 
+			/** @var array */
+			private $headers;
+
 			public function __construct( int $status = 200, array $headers = array(), ?string $body = null ) {
-				$this->status = $status;
-				$this->body   = $body;
+				$this->status  = $status;
+				$this->headers = $headers;
+				$this->body    = $body;
+			}
+
+			public function getHeaders(): array {
+				return $this->headers;
 			}
 
 			public function getStatusCode(): int {
