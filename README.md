@@ -34,6 +34,7 @@ Since WordPress 7.0 any plugin can call an AI provider through the WordPress AI 
 ## Features
 
 - Visitor address you control: the per-visitor limit uses the connecting address, and reads a forwarded header only when your site names it (a constant or a filter), with an optional list of trusted proxies
+- Reuse an identical answer: opt a plugin in and the same request from it, for the same person, within a set time is answered from a stored copy. The provider is not called, budgets are not charged and the log shows what it saved. Never for calls with files or personal data found by a data rule. One button forgets every stored answer
 - Runaway protection: learns each plugin's normal calls per hour from the last 7 days. A plugin that makes ten times that, and at least 100 calls in an hour, is paused on its own (new installs) or flagged (existing installs), you get an alert, and one click resumes it, with or without raising its limit
 - Month-end forecast: at the pace of the last 7 days, the day each monthly budget runs out, for the site and each plugin, with one alert a month
 - Data rules: detectors for user emails, any email, phone numbers, IP addresses, card numbers (Luhn), password hashes, WordPress salts, connector API keys and your own strings or regexes. Each one off, log, redact or block. Redaction rewrites the request body for OpenAI, Anthropic and Google formats and keeps no map back. Try your rules: paste text and see each match marked and labelled, the outcome and the rule that decided, with nothing stored or sent
