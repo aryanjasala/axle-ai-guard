@@ -2,9 +2,9 @@
 Contributors: aryanjasala
 Tags: ai, ai client, budget, privacy, kill switch
 Requires at least: 7.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -83,7 +83,7 @@ The checks that need no model (kill switches, approvals, contexts, roles, used-u
 = WP-CLI =
 
 * `wp axle-ai-guard usage [--period=day|month] [--by=plugin|provider|model|user]` and `calls`, `call <id>` read the log.
-* `wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--context=<context>]` and `resume [--all]` work the switches.
+* `wp axle-ai-guard kill [--plugin=<caller>] [--provider=<id>] [--from=<context>]` and `resume [--all]` work the switches.
 * `wp axle-ai-guard budget set global --monthly-cost=50`, `limit set plugin:<caller> --per-minute=10`, `rules list|set|test`, `runaway status|resume`, `user-usage [--period=<period>] [--by=user|role]`, `prices list|set|reset|undo|export|import|missing|recalc`, `callers`, `approve`, `deny`, `settings` and `prune` cover the rest.
 
 = For developers =
@@ -140,6 +140,13 @@ Yes, per site: each site has its own log, budgets and rules. Network Admin has a
 8. The request on the Overview screen, with Allow for today.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: wrap long code values on small screens and prefix the UI asset handles
+
+= 1.0.1 =
+* Fix: pick the request context in WP-CLI with --from
+* Fix: support WordPress 7.2
 
 = 1.0.0 =
 * First release.

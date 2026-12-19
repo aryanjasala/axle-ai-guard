@@ -270,3 +270,38 @@ if ( ! class_exists( 'WP_AI_Client_Prompt_Builder' ) ) {
 		}
 	}
 }
+
+if ( ! class_exists( 'WP_AI_Client_Builder' ) ) {
+	/**
+	 * The WordPress 7.2 shape: __call lives on the base class, so the backtrace
+	 * names WP_AI_Client_Builder, not the prompt or embedding builder.
+	 */
+	abstract class WP_AI_Client_Builder {
+		/** @var callable */
+		public $inner;
+
+		public function __construct( callable $inner ) {
+			$this->inner = $inner;
+		}
+
+		public function __call( $name, $arguments ) {
+			return call_user_func( $this->inner );
+		}
+	}
+}
+
+if ( ! class_exists( 'WP_AI_Client_Embedding_Builder' ) ) {
+	/**
+	 * The WordPress 7.2 embedding builder.
+	 */
+	class WP_AI_Client_Embedding_Builder extends WP_AI_Client_Builder {
+	}
+}
+
+if ( ! class_exists( 'Aag_Prompt_Builder_7_2' ) ) {
+	/**
+	 * A prompt builder as WordPress 7.2 defines it: a subclass of the base builder.
+	 */
+	class Aag_Prompt_Builder_7_2 extends WP_AI_Client_Builder {
+	}
+}

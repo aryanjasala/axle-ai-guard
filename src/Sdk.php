@@ -24,12 +24,36 @@ final class Sdk {
 	 */
 	public static function builder_method( array $frames ): string {
 		foreach ( $frames as $frame ) {
-			if ( '__call' === ( $frame['function'] ?? '' ) && 'WP_AI_Client_Prompt_Builder' === ( $frame['class'] ?? '' ) ) {
+			if ( '__call' === ( $frame['function'] ?? '' ) && self::is_builder( (string) ( $frame['class'] ?? '' ) ) ) {
 				return isset( $frame['args'][0] ) && is_string( $frame['args'][0] ) ? $frame['args'][0] : '';
 			}
 		}
 
 		return '';
+	}
+
+	/**
+	 * Whether a backtrace frame's class is a core AI Client builder.
+	 *
+	 * WordPress 7.0 and 7.1 define __call on WP_AI_Client_Prompt_Builder.
+	 * WordPress 7.2 moves it to the WP_AI_Client_Builder base class, which the
+	 * prompt and embedding builders extend, so the frame names the base class.
+	 *
+	 * @param string $class_name Class of the frame.
+	 * @return bool
+	 */
+	private static function is_builder( string $class_name ): bool {
+		return 'WP_AI_Client_Prompt_Builder' === $class_name || ( '' !== $class_name && is_a( $class_name, 'WP_AI_Client_Builder', true ) );
+	}
+
+	/**
+	 * Whether a builder method generates embeddings (WordPress 7.2).
+	 *
+	 * @param string $method Method name.
+	 * @return bool
+	 */
+	public static function is_embedding( string $method ): bool {
+		return 0 === strpos( $method, 'generate_embedding' );
 	}
 
 	/**

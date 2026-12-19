@@ -93,7 +93,7 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Registers the category.
+	 * Registers the Axle AI Guard category the abilities belong to.
 	 */
 	public function register_category(): void {
 		if ( ! function_exists( 'wp_register_ability_category' ) ) {
@@ -119,7 +119,7 @@ final class Abilities implements Service {
 	}
 
 	/**
-	 * Registers the abilities.
+	 * Registers the 8 abilities, from get-usage to list-access-requests.
 	 */
 	public function register_abilities(): void {
 		$readonly = array(

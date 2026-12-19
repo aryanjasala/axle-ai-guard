@@ -12,6 +12,7 @@
 /.gitignore
 /composer.json
 /composer.lock
+/eslint.config.js
 /package.json
 /package-lock.json
 /phpcs.xml.dist
