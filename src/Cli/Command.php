@@ -15,6 +15,7 @@ use AryanX\Axle\AiGuard\Forecast;
 use AryanX\Axle\AiGuard\Prices;
 use AryanX\Axle\AiGuard\Reports;
 use AryanX\Axle\AiGuard\Requests;
+use AryanX\Axle\AiGuard\Reuse;
 use AryanX\Axle\AiGuard\Runaway;
 use AryanX\Axle\AiGuard\Settings;
 use WP_CLI;
@@ -517,6 +518,46 @@ final class Command {
 		}
 		/* translators: %s: subject. */
 		WP_CLI::success( sprintf( __( 'Rate limit of %s saved.', 'axle-ai-guard' ), $subject ) );
+	}
+
+	/**
+	 * Lets a plugin reuse identical answers, or forgets every stored answer.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <action>
+	 * : set, or clear.
+	 *
+	 * [<plugin>]
+	 * : The plugin's caller key, for set.
+	 *
+	 * [--minutes=<n>]
+	 * : Minutes an identical answer is reused. 0 turns it off.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp axle-ai-guard reuse set seo-writer --minutes=60
+	 *     wp axle-ai-guard reuse clear
+	 *
+	 * @param array $args  Positional arguments.
+	 * @param array $assoc Options.
+	 */
+	public function reuse( $args, $assoc ): void {
+		$action = strtolower( (string) ( $args[0] ?? '' ) );
+		if ( 'clear' === $action ) {
+			( new Reuse( $this->settings ) )->clear();
+			WP_CLI::success( __( 'Every stored answer was forgotten.', 'axle-ai-guard' ) );
+			return;
+		}
+
+		$plugin = sanitize_key( (string) ( $args[1] ?? '' ) );
+		if ( 'set' !== $action || '' === $plugin || ! isset( $assoc['minutes'] ) ) {
+			WP_CLI::error( __( 'Use: reuse set <plugin> --minutes=<n>, or reuse clear.', 'axle-ai-guard' ) );
+			return;
+		}
+		$this->settings->save_policy( 'plugin:' . $plugin, array( 'reuse_minutes' => (int) $assoc['minutes'] ) );
+		/* translators: %s: plugin. */
+		WP_CLI::success( sprintf( __( 'Reuse of identical answers saved for %s.', 'axle-ai-guard' ), $plugin ) );
 	}
 
 	/**

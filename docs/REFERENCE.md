@@ -29,6 +29,10 @@ The **forecast** takes the average daily use of the last 7 days and says when ea
 
 On Data rules, paste text, pick a plugin and a context, and see the text with every match marked and labelled with its detector and mode, the outcome (sent as it is, sent redacted, blocked) and the rule that decided. It runs the live detection path (`Guard::data_check()`, so `axle_ai_guard_policy` applies too). The text is posted to the page and answered in the same request: it is not stored and not sent anywhere.
 
+## Reuse an identical answer
+
+On Budgets and limits, a plugin can opt in with **Reuse identical answers for (minutes)**. While that time lasts, the same request from that plugin for the same person (the same provider, model and body) is answered from a stored copy: the provider is not called, nothing is counted against budgets, and the call log shows "reused, saved" with the tokens and cost the first call had. Calls with files, calls where a data rule found something and calls that failed are never stored. Stored answers are kept in transients for that time only, never longer than a week, and **Forget every stored answer** (or `wp axle-ai-guard reuse clear`) ends them at once. Erasing a person through the privacy tools forgets them too. Reuse is off for every plugin until you turn it on.
+
 ## Callers
 
 Core passes no caller, so the plugin walks the backtrace and takes the first frame outside WordPress core and outside this plugin. The caller key is the plugin folder (`chatbot`), `mu:<name>` for a must-use plugin, `theme:<slug>`, `core` or `unknown`. A shared library inside one plugin, used by another, shows up as the first one. The file and line it used are stored and shown in the call details. `axle_ai_guard_caller` overrides it.
@@ -57,7 +61,7 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 
 - Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
 - Before a call: blocked when a budget is already used up (prevent filter), or when usage plus the estimate goes past it (before event). The estimate is characters / 4 plus the max output tokens when the caller set them (`axle_ai_guard_token_estimator`).
-- After a call: counters go up with `INSERT ... ON DUPLICATE KEY UPDATE x = x + n`, so parallel requests never lose a count. Crossing the soft share (80%) and the limit each fire an action and an alert. Calls already running can go past a limit by their own size.
+- After a call: counters go up with `INSERT ... ON DUPLICATE KEY UPDATE x = x + n`, so parallel requests never lose a count. Crossing the soft share (80%) and the limit each fire an action and an alert. While a call runs, its estimated size is held on the counters, so calls at the same time cannot all pass the same remaining budget; the hold is replaced by the real size when the call ends or fails (`axle_ai_guard_reserve_estimate` turns it off). A call can still go past a limit by the gap between its estimate and its real size.
 - Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous IP 5. 0 is off. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
 - Cost = prompt tokens x input price + completion tokens x output price + thought tokens x thought price, per million. The price table ships with list prices; keys ending in `*` match every model id that starts with the rest, and the longest match wins.
 
@@ -96,6 +100,7 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 | `axle_ai_guard_provider_body_rewriters` | `( array $rewriters )` | Callables `( array $body, callable $redact ): ?array`, one per body format |
 | `axle_ai_guard_provider_hosts` | `( array $hosts )` | Provider id keyed by host, or host and path prefix, for direct-call monitoring |
 | `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is anonymised for the per-visitor limit. Empty skips the limit |
+| `axle_ai_guard_reserve_estimate` | `( bool $reserve, array $call )` | Whether a running call holds its estimated size against the budgets. Default true |
 | `axle_ai_guard_ip_header` | `( string $header )` | `$_SERVER` key of the header that carries the real client address. Default the `AXLE_AI_GUARD_IP_HEADER` constant, else none |
 | `axle_ai_guard_trusted_proxies` | `( string[] $proxies )` | Addresses or CIDR ranges allowed to set that header. Default the `AXLE_AI_GUARD_TRUSTED_PROXIES` constant |
 | `axle_ai_guard_allowance_calls` | `( int $calls, int $asked )` | Calls "Allow for today" gives. Default 20, between 1 and 1000 |
@@ -137,6 +142,8 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 
 | Hook | Arguments | When |
 | --- | --- | --- |
+| `axle_ai_guard_answer_reused` | `( int $id, int $saved_cost, array $call )` | A call was answered from a stored answer |
+| `axle_ai_guard_reuse_cleared` | none | Every stored answer was forgotten |
 | `axle_ai_guard_access_requested` | `( array $request )` | A blocked person asked for more AI |
 | `axle_ai_guard_allowance_granted` | `( int $user_id, int $calls, int $by, array $request )` | An admin allowed a person for today |
 | `axle_ai_guard_allowance_used` | `( int $user_id, string $rule, int $left, array $call )` | A call went ahead on an allowance |
@@ -243,6 +250,8 @@ wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--from=<context>]
 wp axle-ai-guard switches [--format=<format>]
 wp axle-ai-guard budget list [--format=<format>]
 wp axle-ai-guard budget set <global|plugin:caller> [--daily-tokens=<n>] [--monthly-tokens=<n>] [--daily-cost=<amount>] [--monthly-cost=<amount>]
+wp axle-ai-guard reuse set <plugin> --minutes=<n>
+wp axle-ai-guard reuse clear
 wp axle-ai-guard limit set <global|plugin:caller|plugins|users|ips> --per-minute=<n>
 wp axle-ai-guard rules list [--format=<format>]
 wp axle-ai-guard rules set <detector> <off|log|redact|block>

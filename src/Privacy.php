@@ -199,6 +199,9 @@ final class Privacy implements Service {
 			$removed  = $this->usage->erase_user( (int) $user->ID );
 			$removed += $this->requests->erase_user( (int) $user->ID );
 			$this->allowance->erase( (int) $user->ID );
+
+			// A stored answer made for that person goes with them.
+			Reuse::forget();
 		}
 
 		return array(

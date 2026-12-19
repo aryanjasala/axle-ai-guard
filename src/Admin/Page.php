@@ -19,6 +19,7 @@ use AryanX\Axle\AiGuard\Policy;
 use AryanX\Axle\AiGuard\Prices;
 use AryanX\Axle\AiGuard\Reports;
 use AryanX\Axle\AiGuard\Requests;
+use AryanX\Axle\AiGuard\Reuse;
 use AryanX\Axle\AiGuard\Runaway;
 use AryanX\Axle\AiGuard\Service;
 use AryanX\Axle\AiGuard\Rest\Controller;
@@ -170,7 +171,7 @@ final class Page implements Service {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_action( 'admin_notices', array( $this, 'notices' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( PLUGIN_FILE ), array( $this, 'action_links' ) );
-		foreach ( array( 'kill', 'budgets', 'callers', 'rules', 'prices', 'settings', 'runaway', 'steps', 'people_csv', 'requests' ) as $action ) {
+		foreach ( array( 'kill', 'budgets', 'callers', 'rules', 'prices', 'settings', 'runaway', 'steps', 'people_csv', 'requests', 'reuse' ) as $action ) {
 			add_action( 'admin_post_axle_ai_guard_' . $action, array( $this, 'handle_' . $action ) );
 		}
 	}
@@ -677,6 +678,7 @@ final class Page implements Service {
 			'kill_off'             => __( 'Switched back on.', 'axle-ai-guard' ),
 			'kill_same'            => __( 'Nothing changed: the switch was already in that state.', 'axle-ai-guard' ),
 			'budgets'              => __( 'Budgets and limits saved.', 'axle-ai-guard' ),
+			'reuse_cleared'        => __( 'Every stored answer was forgotten.', 'axle-ai-guard' ),
 			'callers'              => __( 'Caller updated.', 'axle-ai-guard' ),
 			'rules'                => __( 'Data rules saved.', 'axle-ai-guard' ),
 			'prices'               => __( 'Prices saved.', 'axle-ai-guard' ),
@@ -1496,7 +1498,7 @@ final class Page implements Service {
 		echo '<p class="description">' . esc_html(
 			sprintf(
 				/* translators: %s: currency code. */
-				__( 'Empty means no limit. Money in %s. A call that is already running can go past a hard limit by its own size.', 'axle-ai-guard' ),
+				__( 'Empty means no limit. Money in %s. A running call holds its estimated size against the limit, so calls at the same time cannot all pass it. A call can still go past a hard limit by the difference between its estimate and its real size.', 'axle-ai-guard' ),
 				$this->prices->currency()
 			)
 		) . '</p>';
@@ -1513,9 +1515,14 @@ final class Page implements Service {
 		}
 
 		echo '<p><label for="aag-new-subject">' . esc_html__( 'Add a plugin by its folder name', 'axle-ai-guard' ) . '</label> <input type="text" id="aag-new-subject" name="new_subject" class="regular-text"></p>';
+		echo '<p class="description">' . esc_html__( 'Reuse: a plugin you opt in gets a stored answer when it repeats the exact same request for the same person within that time. The provider is not called and nothing is counted against budgets. Calls with files or personal data found by a data rule are never reused. Stored answers are kept for that time only.', 'axle-ai-guard' ) . '</p>';
 		echo '</section>';
 		submit_button( __( 'Save budgets and limits', 'axle-ai-guard' ) );
 		echo '</form>';
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-reuse-clear">';
+		self::form_fields( 'reuse' );
+		echo '<p><button type="submit" class="button">' . esc_html__( 'Forget every stored answer', 'axle-ai-guard' ) . '</button></p></form>';
 
 		$this->render_approvals();
 	}
@@ -1540,6 +1547,9 @@ final class Page implements Service {
 			'monthly_cost'   => array( __( 'Money per month', 'axle-ai-guard' ), self::money_field( $policy['monthly_cost'] ) ),
 			'per_minute'     => array( __( 'Calls per minute (empty: default)', 'axle-ai-guard' ), $policy['per_minute'] >= 0 ? (string) $policy['per_minute'] : '' ),
 		);
+		if ( 0 === strpos( $subject, 'plugin:' ) ) {
+			$fields['reuse_minutes'] = array( __( 'Reuse identical answers for (minutes, empty: off)', 'axle-ai-guard' ), $policy['reuse_minutes'] ? (string) $policy['reuse_minutes'] : '' );
+		}
 		foreach ( $fields as $key => $field ) {
 			printf(
 				'<p><label for="%1$s-%2$s">%3$s</label><input type="text" inputmode="decimal" id="%1$s-%2$s" name="%4$s[%2$s]" value="%5$s" class="small-text"></p>',
@@ -2078,6 +2088,15 @@ final class Page implements Service {
 		}
 
 		self::back( 'budgets', 'budgets' );
+	}
+
+	/**
+	 * Forgets every stored answer.
+	 */
+	public function handle_reuse(): void {
+		self::verify( 'reuse' );
+		( new Reuse( $this->settings ) )->clear();
+		self::back( 'budgets', 'reuse_cleared' );
 	}
 
 	/**

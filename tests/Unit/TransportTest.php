@@ -117,6 +117,89 @@ final class TransportTest extends GuardTestCase {
 		$this->assertSame( 200, $this->guard->current()['http']['http_status'] );
 	}
 
+	/**
+	 * One whole call through the transport: before event, request, after event.
+	 *
+	 * @param string $prompt  Prompt.
+	 * @param array  $usage   Tokens in, out, thought.
+	 * @param int    $user_id Person.
+	 */
+	private function run_call( string $prompt, array $usage = array( 1000, 500, 0 ), int $user_id = 0 ): void {
+		$this->user = new \WP_User( $user_id );
+		$transport  = new Transport( $this->inner(), $this->guard, $this->detectors );
+		$this->guard->prevent( false );
+		$this->guard->before( self::event( $prompt ) );
+		$transport->send( new Request( 'https://api.example.test/v1/chat', array( 'prompt' => $prompt ) ) );
+		$this->guard->after( self::event( $prompt, $usage ) );
+	}
+
+	public function test_an_identical_request_is_answered_from_a_stored_answer_when_the_plugin_opted_in(): void {
+		$this->settings->save_policy( 'plugin:caller-a', array( 'reuse_minutes' => 30 ) );
+		Filters\expectApplied( 'axle_ai_guard_reuse_minutes' )->zeroOrMoreTimes()->andReturnUsing(
+			static function ( $minutes ) {
+				return $minutes;
+			}
+		);
+
+		$this->run_call( 'Summarise post 7' );
+		$this->assertCount( 1, $this->sent );
+		$this->assertSame( 1500, $this->db->calls[1]['total_tokens'] );
+
+		$this->run_call( 'Summarise post 7' );
+		$this->assertCount( 1, $this->sent, 'The provider was not called a second time.' );
+		$second  = $this->db->calls[2];
+		$profile = json_decode( $second['profile'], true );
+		$this->assertSame( 'ok', $second['status'] );
+		$this->assertSame( 0, $second['total_tokens'] );
+		$this->assertSame( 0, $second['cost_micros'] );
+		$this->assertSame( 1250, $profile['reused']['cost'] );
+		$this->assertSame( 1500, $profile['reused']['tokens'] );
+
+		$day = \AryanX\Axle\AiGuard\Usage::periods()['day'];
+		$this->assertSame( 1500, $this->usage->get( $day, 'global' )['tokens'], 'Budgets are charged for the first call only.' );
+		$this->assertSame( 1250, $this->usage->get( $day, 'reuse' )['cost'], 'What it saved is counted.' );
+
+		$this->run_call( 'Summarise post 8' );
+		$this->assertCount( 2, $this->sent, 'A different request is a different answer.' );
+	}
+
+	public function test_nothing_is_reused_without_opt_in_or_for_another_person_or_for_calls_with_findings(): void {
+		$this->run_call( 'Summarise post 7' );
+		$this->run_call( 'Summarise post 7' );
+		$this->assertCount( 2, $this->sent, 'Off by default.' );
+
+		$this->sent = array();
+		$this->settings->save_policy( 'plugin:caller-a', array( 'reuse_minutes' => 30 ) );
+		$this->run_call( 'Summarise post 9', array( 10, 5, 0 ), 5 );
+		$this->run_call( 'Summarise post 9', array( 10, 5, 0 ), 6 );
+		$this->assertCount( 2, $this->sent, 'One person never gets the answer of another.' );
+
+		$this->sent = array();
+		$this->run_call( 'Mail jane@example.com about post 9' );
+		$this->run_call( 'Mail jane@example.com about post 9' );
+		$this->assertCount( 2, $this->sent, 'A call with findings is never stored.' );
+	}
+
+	public function test_clearing_forgets_every_stored_answer_and_a_failed_call_stores_nothing(): void {
+		$this->settings->save_policy( 'plugin:caller-a', array( 'reuse_minutes' => 30 ) );
+		$this->run_call( 'Summarise post 7' );
+		( new \AryanX\Axle\AiGuard\Reuse( $this->settings ) )->clear();
+		$this->run_call( 'Summarise post 7' );
+		$this->assertCount( 2, $this->sent );
+
+		$this->sent   = array();
+		$this->status = 500;
+		try {
+			$this->run_call( 'Summarise post 11' );
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+		$this->guard->close_open();
+		$this->status = 200;
+		$this->run_call( 'Summarise post 11' );
+		$this->assertCount( 2, $this->sent, 'An error is never stored.' );
+	}
+
 	public function test_requests_outside_a_call_pass_untouched(): void {
 		$transport = new Transport( $this->inner(), $this->guard, $this->detectors );
 		$request   = new Request( 'https://api.openai.com/v1/models', '{"q":"jane@example.com"}' );
