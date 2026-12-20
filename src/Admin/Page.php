@@ -1496,7 +1496,7 @@ final class Page implements Service {
 		echo '<p class="description">' . esc_html(
 			sprintf(
 				/* translators: %s: currency code. */
-				__( 'Empty means no limit. Money in %s. A call that is already running can go past a hard limit by its own size.', 'axle-ai-guard' ),
+				__( 'Empty means no limit. Money in %s. A running call holds its estimated size against the limit, so calls at the same time cannot all pass it. A call can still go past a hard limit by the difference between its estimate and its real size.', 'axle-ai-guard' ),
 				$this->prices->currency()
 			)
 		) . '</p>';
@@ -1681,7 +1681,8 @@ final class Page implements Service {
 		$caller = '';
 		$ctx    = 'admin';
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
-		if ( isset( $_POST['aag_try'] ) && check_admin_referer( 'axle_ai_guard_try' ) ) {
+		if ( isset( $_POST['aag_try'] ) ) {
+			check_admin_referer( 'axle_ai_guard_try' );
 			$text   = isset( $_POST['text'] ) ? sanitize_textarea_field( wp_unslash( $_POST['text'] ) ) : '';
 			$caller = isset( $_POST['caller'] ) ? sanitize_text_field( wp_unslash( $_POST['caller'] ) ) : '';
 			$ctx    = isset( $_POST['context'] ) ? sanitize_key( wp_unslash( $_POST['context'] ) ) : 'admin';
