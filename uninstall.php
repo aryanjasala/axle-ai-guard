@@ -36,6 +36,7 @@ function axle_ai_guard_uninstall_site(): void {
 
 if ( is_multisite() ) {
 	delete_site_option( 'axle_ai_guard_network_kill' );
+	delete_site_option( 'axle_ai_guard_network_budget' );
 	$axle_ai_guard_offset = 0;
 	do {
 		$axle_ai_guard_sites = get_sites(

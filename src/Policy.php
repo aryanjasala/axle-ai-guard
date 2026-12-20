@@ -65,19 +65,28 @@ final class Policy {
 	/**
 	 * Sets up the policy.
 	 *
-	 * @param Settings       $settings  Settings.
-	 * @param KillSwitch     $kill      Kill switches.
-	 * @param Usage          $usage     Usage counters.
-	 * @param Alerts         $alerts    Alerts.
-	 * @param Allowance|null $allowance Grants, or a new set.
+	 * @param Settings           $settings  Settings.
+	 * @param KillSwitch         $kill      Kill switches.
+	 * @param Usage              $usage     Usage counters.
+	 * @param Alerts             $alerts    Alerts.
+	 * @param Allowance|null     $allowance Grants, or a new set.
+	 * @param NetworkBudget|null $network Network budget, or a new one.
 	 */
-	public function __construct( Settings $settings, KillSwitch $kill, Usage $usage, Alerts $alerts, ?Allowance $allowance = null ) {
+	public function __construct( Settings $settings, KillSwitch $kill, Usage $usage, Alerts $alerts, ?Allowance $allowance = null, ?NetworkBudget $network = null ) {
 		$this->settings  = $settings;
 		$this->kill      = $kill;
 		$this->usage     = $usage;
 		$this->alerts    = $alerts;
 		$this->allowance = $allowance ?? new Allowance();
+		$this->network   = $network ?? new NetworkBudget( $usage, $alerts );
 	}
+
+	/**
+	 * The network budget.
+	 *
+	 * @var NetworkBudget
+	 */
+	private NetworkBudget $network;
 
 	/**
 	 * Whether the call checked last went through on a person's "Allow for today".
@@ -475,6 +484,7 @@ final class Policy {
 		}
 
 		$this->usage->add( self::subjects( $call ), 1, $tokens, $cost );
+		$this->network->add( $tokens, $cost );
 
 		foreach ( $watched as $subject ) {
 			$this->crossings( $subject, $before[ $subject ], $this->used( $subject ) );
@@ -519,6 +529,13 @@ final class Policy {
 	 * @return string The limit key, or ''.
 	 */
 	public function over_budget( string $subject, int $tokens = 0, int $cost = 0, bool $exceeding = false ): string {
+		if ( 'global' === $subject ) {
+			$network = $this->network->over( $tokens, $cost, $exceeding );
+			if ( '' !== $network ) {
+				return $network;
+			}
+		}
+
 		$budget = $this->budget( $subject );
 		if ( ! array_filter( $budget ) ) {
 			return '';
