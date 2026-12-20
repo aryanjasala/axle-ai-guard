@@ -159,12 +159,12 @@ class Aag_Fake_Wpdb {
 			return 1;
 		}
 		if ( 0 === strpos( $sql, 'INSERT INTO %i (period' ) ) {
-			list( , $period, $subject, $calls, $tokens, $cost, $blocked, , , $delta ) = $query['args'];
+			list( , $period, $subject, $calls, $tokens, $cost, $blocked, , $token_delta, $delta ) = $query['args'];
 			$key = $period . '|' . $subject;
 			$row = $this->usage[ $key ] ?? array( 'calls' => 0, 'tokens' => 0, 'cost_micros' => 0, 'blocked' => 0 );
 			if ( isset( $this->usage[ $key ] ) ) {
 				$row['calls']      += $calls;
-				$row['tokens']     += $tokens;
+				$row['tokens']      = max( 0, $row['tokens'] + $token_delta );
 				$row['cost_micros'] = max( 0, $row['cost_micros'] + $delta );
 				$row['blocked']    += $blocked;
 			} else {
