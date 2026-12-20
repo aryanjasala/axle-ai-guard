@@ -1681,7 +1681,8 @@ final class Page implements Service {
 		$caller = '';
 		$ctx    = 'admin';
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
-		if ( isset( $_POST['aag_try'] ) && check_admin_referer( 'axle_ai_guard_try' ) ) {
+		if ( isset( $_POST['aag_try'] ) ) {
+			check_admin_referer( 'axle_ai_guard_try' );
 			$text   = isset( $_POST['text'] ) ? sanitize_textarea_field( wp_unslash( $_POST['text'] ) ) : '';
 			$caller = isset( $_POST['caller'] ) ? sanitize_text_field( wp_unslash( $_POST['caller'] ) ) : '';
 			$ctx    = isset( $_POST['context'] ) ? sanitize_key( wp_unslash( $_POST['context'] ) ) : 'admin';
