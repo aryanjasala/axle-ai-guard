@@ -51,6 +51,31 @@ final class PolicyTest extends GuardTestCase {
 		$this->assertNull( $this->policy->pre( self::call() ) );
 	}
 
+	public function test_running_calls_hold_their_estimate_so_parallel_calls_cannot_overshoot(): void {
+		$this->settings->save_policy( 'global', array( 'daily_cost' => 1000 ) );
+
+		$first  = $this->policy->reserve( self::call(), 10, 600 );
+		$second = $this->policy->reserve( self::call(), 10, 600 );
+
+		$this->assertNull( $first['block'] );
+		$this->assertSame( 'budget', $second['block']['rule'], 'The second call sees the first one\'s hold.' );
+		$this->assertSame( 600, $this->usage->get( Usage::periods()['day'], 'global' )['cost'], 'The refused hold was given back.' );
+
+		$this->policy->release( $first['hold'] );
+		$this->assertSame( 0, $this->usage->get( Usage::periods()['day'], 'global' )['cost'] );
+		$this->assertSame( 0, $this->usage->get( Usage::periods()['day'], 'global' )['tokens'] );
+		$this->assertNull( $this->policy->reserve( self::call(), 10, 600 )['block'] );
+	}
+
+	public function test_nothing_is_held_without_a_budget_or_when_the_filter_turns_it_off(): void {
+		$this->assertNull( $this->policy->reserve( self::call(), 10, 600 )['hold'] );
+
+		$this->settings->save_policy( 'global', array( 'daily_cost' => 1000 ) );
+		Filters\expectApplied( 'axle_ai_guard_reserve_estimate' )->once()->andReturn( false );
+		$this->assertNull( $this->policy->reserve( self::call(), 10, 600 )['hold'] );
+		$this->assertSame( 0, $this->usage->get( Usage::periods()['day'], 'global' )['cost'] );
+	}
+
 	public function test_estimates_count_against_the_budget(): void {
 		$this->settings->save_policy( 'global', array( 'daily_cost' => 1000 ) );
 		$this->usage->add( array( 'global' ), 1, 0, 900 );
