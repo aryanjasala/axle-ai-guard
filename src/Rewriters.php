@@ -41,6 +41,44 @@ final class Rewriters {
 	}
 
 	/**
+	 * Decodes a JSON body to an array and keeps every empty object as an object, so that
+	 * encoding it again sends {} and not [] (a tool schema with "properties": {} stays valid).
+	 * Rewriters walk arrays only, so an empty object is never changed.
+	 *
+	 * @param string $json JSON text.
+	 * @return array|null Null when the body is not a JSON object or list.
+	 */
+	public static function decode( string $json ): ?array {
+		$decoded = json_decode( $json );
+		if ( ! is_object( $decoded ) && ! is_array( $decoded ) ) {
+			return null;
+		}
+
+		$tree = self::keep_objects( $decoded );
+
+		return is_array( $tree ) ? $tree : null;
+	}
+
+	/**
+	 * Turns decoded JSON into arrays, except empty objects.
+	 *
+	 * @param mixed $value Decoded value.
+	 * @return mixed
+	 */
+	private static function keep_objects( $value ) {
+		if ( is_object( $value ) ) {
+			$vars = get_object_vars( $value );
+
+			return $vars ? array_map( array( self::class, 'keep_objects' ), $vars ) : $value;
+		}
+		if ( is_array( $value ) ) {
+			return array_map( array( self::class, 'keep_objects' ), $value );
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Runs the first rewriter that knows the format, else redacts every string in the usual text fields.
 	 *
 	 * @param array    $body   Decoded body.
