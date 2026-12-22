@@ -368,6 +368,8 @@ test.describe( 'Axle AI Guard', () => {
 		expect( status.find( ( row ) => 'caller-a' === row.caller ) ).toMatchObject( { paused: 'yes' } );
 
 		await page.goto( '/wp-admin/index.php' );
+		await expect( page.locator( '.aag-runaway-notice' ) ).toHaveCount( 0 );
+		await page.goto( SCREEN );
 		const notice = page.locator( '.aag-runaway-notice' );
 		await expect( notice ).toContainText( 'caller-a may be running away' );
 		await expect( notice ).toContainText( 'Its AI calls are paused' );
