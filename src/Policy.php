@@ -180,7 +180,7 @@ final class Policy {
 	/**
 	 * Calls per minute allowed for a subject. 0 means no limit.
 	 *
-	 * @param string $subject global, plugin:<caller>, user:<id> or ip:<address>.
+	 * @param string $subject global, plugin:<caller>, user:<id> or ip:<hash of the address>.
 	 * @return int
 	 */
 	public function rate_limit( string $subject ): int {
@@ -203,8 +203,8 @@ final class Policy {
 		/**
 		 * Filters the calls per minute allowed for a subject.
 		 *
-		 * @param int    $limit   Default 120 global, 60 per caller, 20 per user, 5 per anonymous IP. 0 is no limit.
-		 * @param string $subject global, plugin:<caller>, user:<id> or ip:<address>.
+		 * @param int    $limit   Default 120 global, 60 per caller, 20 per user, 5 per anonymous visitor. 0 is no limit.
+		 * @param string $subject global, plugin:<caller>, user:<id> or ip:<hash of the address>.
 		 */
 		return max( 0, (int) apply_filters( 'axle_ai_guard_rate_limit', $limit, $subject ) );
 	}
@@ -623,8 +623,9 @@ final class Policy {
 		$rate_subjects = $this->policy_subjects( $call );
 		if ( ! empty( $call['user_id'] ) ) {
 			$rate_subjects[] = 'user:' . (int) $call['user_id'];
-		} elseif ( ! empty( $call['ip'] ) ) {
-			$rate_subjects[] = 'ip:' . (string) $call['ip'];
+		} elseif ( ! empty( $call['ip_key'] ) || ! empty( $call['ip'] ) ) {
+			// The key is a hash of the full address; the anonymised address is only the fallback.
+			$rate_subjects[] = 'ip:' . (string) ( ! empty( $call['ip_key'] ) ? $call['ip_key'] : $call['ip'] );
 		}
 		foreach ( $rate_subjects as $subject ) {
 			$limit = $this->rate_limit( $subject );
@@ -636,7 +637,7 @@ final class Policy {
 				/**
 				 * Fires when a call goes over a rate limit.
 				 *
-				 * @param string $subject global, plugin:<caller>, user:<id> or ip:<address>.
+				 * @param string $subject global, plugin:<caller>, user:<id> or ip:<hash of the address>.
 				 * @param int    $limit   Calls per minute allowed.
 				 * @param array  $call    Call details.
 				 */

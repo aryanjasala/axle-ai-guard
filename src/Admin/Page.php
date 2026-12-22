@@ -1469,7 +1469,7 @@ final class Page implements Service {
 		self::form_fields( 'budgets' );
 
 		echo '<section class="axle-card"><h2 class="axle-card__title">' . esc_html__( 'Rate limits', 'axle-ai-guard' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Calls per minute. 0 turns a limit off.', 'axle-ai-guard' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Calls per minute. 0 turns a limit off. Visitors who are not logged in are told apart by their full IP address. Behind a proxy or CDN, set AXLE_AI_GUARD_IP_HEADER in wp-config.php (for example HTTP_CF_CONNECTING_IP) and list the proxies in AXLE_AI_GUARD_TRUSTED_PROXIES, or all visitors share one limit. Site Health warns when that looks likely.', 'axle-ai-guard' ) . '</p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
 		$rates = array(
 			'rate_global' => __( 'Whole site', 'axle-ai-guard' ),

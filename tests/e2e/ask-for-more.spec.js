@@ -355,11 +355,11 @@ test.describe( 'Visitor address', () => {
 		expect( results ).toEqual( [ true, true, true, true ] );
 		expect( one( 'SELECT ip FROM wp_axle_ai_guard_calls ORDER BY id DESC LIMIT 1' ) ).toBe( '198.51.103.0' );
 
-		// The same visitor is still limited.
-		// The address is anonymised to its /24, so these three share a bucket of two.
+		// The same visitor is still limited, and a neighbour in the same /24 has a limit of their own.
 		expect( ( await run( '198.51.110.7' ) ).ok ).toBe( true );
+		expect( ( await run( '198.51.110.7' ) ).ok ).toBe( true );
+		expect( ( await run( '198.51.110.7' ) ).ok ).toBe( false );
 		expect( ( await run( '198.51.110.8' ) ).ok ).toBe( true );
-		expect( ( await run( '198.51.110.9' ) ).ok ).toBe( false );
 	} );
 } );
 

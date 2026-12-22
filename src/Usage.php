@@ -45,10 +45,11 @@ final class Usage {
 		if ( $filtered instanceof \DateTimeZone ) {
 			return $filtered;
 		}
-		if ( '' !== $filtered ) {
+		$name = Hooks::str( $filtered, '' );
+		if ( '' !== $name ) {
 			try {
-				return new \DateTimeZone( $filtered );
-			} catch ( \Throwable $e ) {
+				return new \DateTimeZone( $name );
+			} catch ( \Exception $e ) {
 				return $zone;
 			}
 		}
