@@ -55,7 +55,7 @@ Redaction rewrites the JSON body for three formats: OpenAI (`messages[].content`
 
 ## Budgets, rate limits and costs
 
-- Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
+- Budgets per subject (`global`, `plugin:<caller>`): tokens per day and month, money per day and month. Days and months follow the site time zone (`axle_ai_guard_period_timezone`), and so does Allow for today. Money is stored as integer micro-units of the site currency (1 USD = 1,000,000).
 - Before a call: blocked when a budget is already used up (prevent filter), or when usage plus the estimate goes past it (before event). The estimate is characters / 4 plus the max output tokens when the caller set them (`axle_ai_guard_token_estimator`).
 - After a call: counters go up with `INSERT ... ON DUPLICATE KEY UPDATE x = x + n`, so parallel requests never lose a count. Crossing the soft share (80%) and the limit each fire an action and an alert. While a call runs, its estimated size is held on the counters, so calls at the same time cannot all pass the same remaining budget; the hold is replaced by the real size when the call ends or fails (`axle_ai_guard_reserve_estimate` turns it off). A call can still go past a limit by the gap between its estimate and its real size.
 - Rate limits count calls per minute: global 120, per caller 60, per logged-in user 20, per anonymous IP 5. 0 is off. Buckets live in the object cache when it is persistent, else in the usage table (rows older than an hour are pruned).
@@ -102,6 +102,7 @@ On multisite, **Network Admin > Settings > AI Guard** has a **Network budget**: 
 | `axle_ai_guard_provider_body_rewriters` | `( array $rewriters )` | Callables `( array $body, callable $redact ): ?array`, one per body format |
 | `axle_ai_guard_provider_hosts` | `( array $hosts )` | Provider id keyed by host, or host and path prefix, for direct-call monitoring |
 | `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is anonymised for the per-visitor limit. Empty skips the limit |
+| `axle_ai_guard_period_timezone` | `( DateTimeZone|string $zone )` | The time zone of the daily and monthly counters and Allow for today. Default the site time zone. Return `UTC` for the old behaviour |
 | `axle_ai_guard_reserve_estimate` | `( bool $reserve, array $call )` | Whether a running call holds its estimated size against the budgets. Default true |
 | `axle_ai_guard_ip_header` | `( string $header )` | `$_SERVER` key of the header that carries the real client address. Default the `AXLE_AI_GUARD_IP_HEADER` constant, else none |
 | `axle_ai_guard_trusted_proxies` | `( string[] $proxies )` | Addresses or CIDR ranges allowed to set that header. Default the `AXLE_AI_GUARD_TRUSTED_PROXIES` constant |
