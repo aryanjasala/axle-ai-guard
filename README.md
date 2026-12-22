@@ -43,12 +43,12 @@ Since WordPress 7.0 any plugin can call an AI provider through the WordPress AI 
 - Money and token budgets: daily and monthly, for the site and per plugin, in the site currency. Alert at 80%, block at 100%. Parallel requests never lose a count
 - Rate limits: per plugin, per logged-in user, per visitor IP address (so a chatbot cannot become a free AI proxy) and for the site
 - One budget for a network: on multisite, a monthly budget for every site together, with an optional share per site. A site that uses its share is stopped and the others keep running; a network that uses the lot stops every site. Alert at 80 percent
-- Kill switches: site, plugin, provider or context (no AI on the front end), from the screen, WP-CLI, an ability or a wp-config.php constant. Network switch on multisite. Optional auto-trip on the monthly budget or an error spike
+- Kill switches: site, plugin, provider or context (no AI on the front end), from the screen, WP-CLI or a wp-config.php constant. Network switch on multisite. Optional auto-trip on the monthly budget or an error spike
 - Call log: caller and the file it was traced to, context, user, provider, model, tokens, estimated cost, timing and HTTP status. A data profile instead of the prompt; previews and a redacted prompt store are opt-in
 - Rules per plugin: allowed contexts, providers, models and roles, file attachments, and approval for plugins making their first call
 - Alerts by email and webhook, throttled to one per event and subject an hour
 - Tell the person, and let them ask for more: when a signed-in person's call is blocked by a budget, rate limit or rule, the editor and wp-admin show why in plain words (no amounts, nobody else's usage) with an Ask for more button. You get the request on the Overview screen with one click, Allow for today, a set number of calls until the end of the day (UTC) that is spent with one atomic update, so a burst cannot use more than you gave. Undo ends it. Kill switches, plugin approval and data rules are never passed
-- Abilities for agents to read usage (also per user and role) and runaway status and pull the kill switch (none to turn it back on), full **WP-CLI**, Site Health checks, privacy export and erase
+- Abilities for agents to read usage (also per user and role) and runaway status (read only), full **WP-CLI**, Site Health checks, privacy export and erase
 
 ## Install
 
