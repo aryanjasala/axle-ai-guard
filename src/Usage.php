@@ -124,8 +124,8 @@ final class Usage {
 	 * @param string $period  Period.
 	 * @param string $subject Subject.
 	 * @param int    $calls   Calls.
-	 * @param int    $tokens  Tokens.
-	 * @param int    $cost    Cost in micro-units; may be negative when prices are recalculated.
+	 * @param int    $tokens  Tokens; may be negative when a reservation is settled.
+	 * @param int    $cost    Cost in micro-units; may be negative when prices are recalculated or a reservation is settled.
 	 * @param int    $blocked Blocked calls.
 	 */
 	public function bump( string $period, string $subject, int $calls, int $tokens, int $cost, int $blocked = 0 ): void {
@@ -133,12 +133,12 @@ final class Usage {
 
 		$wpdb->query(
 			$wpdb->prepare(
-				'INSERT INTO %i (period, subject, calls, tokens, cost_micros, blocked) VALUES (%s, %s, %d, %d, %d, %d) ON DUPLICATE KEY UPDATE calls = calls + %d, tokens = tokens + %d, cost_micros = GREATEST(0, CAST(cost_micros AS SIGNED) + %d), blocked = blocked + %d',
+				'INSERT INTO %i (period, subject, calls, tokens, cost_micros, blocked) VALUES (%s, %s, %d, %d, %d, %d) ON DUPLICATE KEY UPDATE calls = calls + %d, tokens = GREATEST(0, CAST(tokens AS SIGNED) + %d), cost_micros = GREATEST(0, CAST(cost_micros AS SIGNED) + %d), blocked = blocked + %d',
 				Schema::table( 'usage' ),
 				substr( $period, 0, 20 ),
 				substr( $subject, 0, 120 ),
 				$calls,
-				$tokens,
+				max( 0, $tokens ),
 				max( 0, $cost ),
 				$blocked,
 				$calls,
