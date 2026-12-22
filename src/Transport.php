@@ -119,8 +119,8 @@ final class Transport implements HttpTransporterInterface {
 		$data   = $request->getData();
 		$string = false;
 		if ( null === $data ) {
-			$decoded = json_decode( (string) $request->getBody(), true );
-			if ( ! is_array( $decoded ) ) {
+			$decoded = Rewriters::decode( (string) $request->getBody() );
+			if ( null === $decoded ) {
 				return $request;
 			}
 			$data   = $decoded;

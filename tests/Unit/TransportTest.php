@@ -200,6 +200,24 @@ final class TransportTest extends GuardTestCase {
 		$this->assertCount( 2, $this->sent, 'An error is never stored.' );
 	}
 
+	public function test_redacting_a_string_body_keeps_empty_json_objects(): void {
+		$this->guard->before( self::event( 'Hi jane@example.com' ) );
+
+		$transport = new Transport( $this->inner(), $this->guard, $this->detectors );
+		$transport->send(
+			new Request(
+				'https://api.openai.com/v1/chat/completions',
+				'{"model":"m","messages":[{"role":"user","content":"Hi jane@example.com"}],"tools":[{"type":"function","function":{"name":"ping","parameters":{"type":"object","properties":{}}}}],"metadata":{},"stop":[]}'
+			)
+		);
+
+		$body = (string) $this->sent[0]->getBody();
+		$this->assertStringContainsString( '[redacted:user_email]', $body );
+		$this->assertStringContainsString( '"properties":{}', $body );
+		$this->assertStringContainsString( '"metadata":{}', $body );
+		$this->assertStringContainsString( '"stop":[]', $body, 'An empty list stays a list.' );
+	}
+
 	public function test_requests_outside_a_call_pass_untouched(): void {
 		$transport = new Transport( $this->inner(), $this->guard, $this->detectors );
 		$request   = new Request( 'https://api.openai.com/v1/models', '{"q":"jane@example.com"}' );

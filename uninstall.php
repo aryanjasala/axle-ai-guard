@@ -14,7 +14,7 @@ function axle_ai_guard_uninstall_site(): void {
 	global $wpdb;
 
 	wp_clear_scheduled_hook( 'axle_ai_guard_cleanup' );
-	foreach ( array( 'settings', 'policies', 'rules', 'prices', 'prices_undo', 'kill', 'runaway', 'seen_callers', 'requests', 'reuse_gen', 'db_version' ) as $axle_ai_guard_option ) {
+	foreach ( array( 'settings', 'policies', 'rules', 'prices', 'prices_undo', 'rules_undo', 'kill', 'runaway', 'seen_callers', 'requests', 'reuse_gen', 'db_version' ) as $axle_ai_guard_option ) {
 		delete_option( 'axle_ai_guard_' . $axle_ai_guard_option );
 	}
 
@@ -36,6 +36,7 @@ function axle_ai_guard_uninstall_site(): void {
 
 if ( is_multisite() ) {
 	delete_site_option( 'axle_ai_guard_network_kill' );
+	delete_site_option( 'axle_ai_guard_network_budget' );
 	$axle_ai_guard_offset = 0;
 	do {
 		$axle_ai_guard_sites = get_sites(

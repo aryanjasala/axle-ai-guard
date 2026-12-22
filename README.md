@@ -33,6 +33,7 @@ Since WordPress 7.0 any plugin can call an AI provider through the WordPress AI 
 
 ## Features
 
+- Test a rule before you turn it on: pick a detector and a mode and see how many of last week's calls it would have blocked or redacted, from which plugins, before you save. Budgets can be tested the same way against the day counters. One click switches the rule, one click switches it back
 - Visitor address you control: the per-visitor limit uses the connecting address, and reads a forwarded header only when your site names it (a constant or a filter), with an optional list of trusted proxies
 - Reuse an identical answer: opt a plugin in and the same request from it, for the same person, within a set time is answered from a stored copy. The provider is not called, budgets are not charged and the log shows what it saved. Never for calls with files or personal data found by a data rule. One button forgets every stored answer
 - Runaway protection: learns each plugin's normal calls per hour from the last 7 days. A plugin that makes ten times that, and at least 100 calls in an hour, is paused on its own (new installs) or flagged (existing installs), you get an alert, and one click resumes it, with or without raising its limit
@@ -41,6 +42,7 @@ Since WordPress 7.0 any plugin can call an AI provider through the WordPress AI 
 - Usage per user and role: who triggered the calls, with calls, tokens and cost per currency, for today, 7 or 30 days, this month or last month. Each user counts under their first role, so the role totals add up. Download it as CSV (login names, no email addresses). When someone is erased, their calls move to No user
 - Money and token budgets: daily and monthly, for the site and per plugin, in the site currency. Alert at 80%, block at 100%. Parallel requests never lose a count
 - Rate limits: per plugin, per logged-in user, per visitor IP address (so a chatbot cannot become a free AI proxy) and for the site
+- One budget for a network: on multisite, a monthly budget for every site together, with an optional share per site. A site that uses its share is stopped and the others keep running; a network that uses the lot stops every site. Alert at 80 percent
 - Kill switches: site, plugin, provider or context (no AI on the front end), from the screen, WP-CLI, an ability or a wp-config.php constant. Network switch on multisite. Optional auto-trip on the monthly budget or an error spike
 - Call log: caller and the file it was traced to, context, user, provider, model, tokens, estimated cost, timing and HTTP status. A data profile instead of the prompt; previews and a redacted prompt store are opt-in
 - Rules per plugin: allowed contexts, providers, models and roles, file attachments, and approval for plugins making their first call
@@ -97,7 +99,7 @@ Or open **Tools > AI Guard**.
 
 | Doc | What it covers |
 | --- | --- |
-| [Reference](docs/REFERENCE.md) | How a call is checked, runaway protection and forecast, try your rules, callers, data rules, budgets and costs, usage per user and role, hooks, JS hooks, abilities, REST, WP-CLI, data and limits |
+| [Reference](docs/REFERENCE.md) | How a call is checked, runaway protection and forecast, test a rule on recent calls, try your rules, callers, data rules, budgets and costs, usage per user and role, hooks, JS hooks, abilities, REST, WP-CLI, data and limits |
 | [Development](docs/DEVELOPMENT.md) | Local setup, commands and tests |
 | [Contributing](docs/CONTRIBUTING.md) | Pull requests, required checks and PR titles |
 | [Releasing](docs/RELEASING.md) | How merged pull requests become releases |

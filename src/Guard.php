@@ -108,6 +108,13 @@ final class Guard implements Service {
 	private ?array $staged = null;
 
 	/**
+	 * Request time of the staged call, to drop one that never reached its before event.
+	 *
+	 * @var float
+	 */
+	private float $staged_at = 0.0;
+
+	/**
 	 * Whether the transport decorator is sending a request right now.
 	 *
 	 * @var bool
@@ -245,12 +252,31 @@ final class Guard implements Service {
 
 				$call['prechecked'] = true;
 				$this->staged       = $call;
+				$this->staged_at    = microtime( true );
 
 				return false;
 			},
 			false,
 			true
 		);
+	}
+
+	/**
+	 * Whether the staged call was staged moments ago. The prevent filter and the before event
+	 * run back to back; a staged call that is older belongs to a call that never started.
+	 *
+	 * @return bool
+	 */
+	private function staged_is_fresh(): bool {
+		/**
+		 * Filters how many seconds a call staged by the prevent filter stays valid for the
+		 * before event that follows it.
+		 *
+		 * @param float $seconds Default 5.
+		 */
+		$max = (float) apply_filters( 'axle_ai_guard_staged_call_seconds', 5.0 );
+
+		return microtime( true ) - $this->staged_at <= max( 0.1, $max );
 	}
 
 	/**
@@ -287,7 +313,7 @@ final class Guard implements Service {
 			function () use ( $event, $path ) {
 				$caller = Caller::detect();
 				$staged = $this->staged;
-				$call   = $staged && $staged['caller']['slug'] === $caller['slug'] ? $staged : Context::call( $path, $caller );
+				$call   = $staged && $staged['caller']['slug'] === $caller['slug'] && $staged['path'] === $path && $this->staged_is_fresh() ? $staged : Context::call( $path, $caller );
 
 				$this->staged = null;
 
@@ -377,7 +403,8 @@ final class Guard implements Service {
 
 		$this->safely(
 			function () use ( $event ) {
-				$frame = array_pop( $this->frames );
+				$frame        = array_pop( $this->frames );
+				$this->staged = null;
 				if ( ! is_array( $frame ) ) {
 					return;
 				}
@@ -637,7 +664,8 @@ final class Guard implements Service {
 	 * @param int    $status HTTP status.
 	 */
 	private function fail_top( string $code, int $status ): void {
-		$frame = array_pop( $this->frames );
+		$frame        = array_pop( $this->frames );
+		$this->staged = null;
 		if ( ! is_array( $frame ) ) {
 			return;
 		}

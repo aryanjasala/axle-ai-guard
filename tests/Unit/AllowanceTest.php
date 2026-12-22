@@ -225,6 +225,19 @@ final class AllowanceTest extends GuardTestCase {
 		$this->assertCount( 1, $this->mails );
 	}
 
+	public function test_changes_to_the_requests_take_and_give_back_a_lock(): void {
+		Functions\when( 'get_userdata' )->justReturn( false );
+		$requests = new Requests( new Allowance(), $this->alerts );
+		$requests->remember_block( 5, 'budget', 'caller-a' );
+		$requests->ask( 5 );
+		$this->assertSame( array(), $this->db->locks, 'The lock is given back after a change.' );
+
+		$requests->dismiss( $requests->open()[0]['id'], 1 );
+		$requests->prune();
+		$this->assertSame( array(), $this->db->locks );
+		$this->assertCount( 1, $requests->all() );
+	}
+
 	public function test_allow_undo_and_dismiss(): void {
 		Functions\when( 'get_userdata' )->justReturn( false );
 		$requests = new Requests( new Allowance(), $this->alerts );
