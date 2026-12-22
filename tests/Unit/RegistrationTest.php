@@ -40,39 +40,21 @@ final class RegistrationTest extends GuardTestCase {
 				$registered[ $name ] = $args;
 			}
 		);
-		$abilities = new Abilities( $this->reports, $this->kill, $this->calls, $this->runaway, $this->forecast, new \AryanX\Axle\AiGuard\Requests( new \AryanX\Axle\AiGuard\Allowance(), $this->alerts ) );
+		$abilities = new Abilities( $this->reports, $this->calls, $this->runaway, $this->forecast, new \AryanX\Axle\AiGuard\Requests( new \AryanX\Axle\AiGuard\Allowance(), $this->alerts ) );
 		$abilities->register();
 		$this->assertSame( 10, has_action( 'wp_abilities_api_init', array( $abilities, 'register_abilities' ) ) );
 		$abilities->register_abilities();
 
-		$this->assertSame( array( 'axle-ai-guard/get-usage', 'axle-ai-guard/get-user-usage', 'axle-ai-guard/list-calls', 'axle-ai-guard/get-limits', 'axle-ai-guard/engage-kill-switch', 'axle-ai-guard/test-data-rules', 'axle-ai-guard/get-runaway-status', 'axle-ai-guard/list-access-requests' ), array_keys( $registered ) );
+		$this->assertSame( array( 'axle-ai-guard/get-usage', 'axle-ai-guard/get-user-usage', 'axle-ai-guard/list-calls', 'axle-ai-guard/get-limits', 'axle-ai-guard/test-data-rules', 'axle-ai-guard/get-runaway-status', 'axle-ai-guard/list-access-requests' ), array_keys( $registered ) );
 		foreach ( $registered as $name => $args ) {
-			$readonly = 'axle-ai-guard/engage-kill-switch' !== $name;
-			$this->assertSame( $readonly, $args['meta']['annotations']['readonly'], $name );
+			$this->assertTrue( $args['meta']['annotations']['readonly'], $name );
 			$this->assertFalse( $args['meta']['annotations']['destructive'], $name );
 			$this->assertTrue( $args['meta']['mcp']['public'], $name );
 		}
 	}
 
-	public function test_the_kill_switch_ability_only_turns_switches_on(): void {
-		$abilities = new Abilities( $this->reports, $this->kill, $this->calls, $this->runaway, $this->forecast, new \AryanX\Axle\AiGuard\Requests( new \AryanX\Axle\AiGuard\Allowance(), $this->alerts ) );
-		$result    = $abilities->engage_kill_switch(
-			array(
-				'scope'   => 'plugin',
-				'subject' => 'chatbot',
-				'reason'  => 'Loop',
-			)
-		);
-		$this->assertSame( array( 'scope' => 'plugin', 'subject' => 'chatbot', 'changed' => true, 'on' => true ), $result );
-		$this->assertInstanceOf( \WP_Error::class, $abilities->engage_kill_switch( array( 'scope' => 'provider' ) ) );
-		$this->assertTrue( $abilities->engage_kill_switch( array( 'reason' => 'All off' ) )['on'] );
-
-		Functions\when( 'current_user_can' )->justReturn( false );
-		$this->assertFalse( $abilities->can() );
-	}
-
 	public function test_ability_reads(): void {
-		$abilities = new Abilities( $this->reports, $this->kill, $this->calls, $this->runaway, $this->forecast, new \AryanX\Axle\AiGuard\Requests( new \AryanX\Axle\AiGuard\Allowance(), $this->alerts ) );
+		$abilities = new Abilities( $this->reports, $this->calls, $this->runaway, $this->forecast, new \AryanX\Axle\AiGuard\Requests( new \AryanX\Axle\AiGuard\Allowance(), $this->alerts ) );
 		$this->usage->add( array( 'global', 'plugin:caller-a' ), 2, 300, 1800 );
 		$this->db->next_results = array(
 			array(
