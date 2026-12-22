@@ -39,16 +39,26 @@ final class Schema {
 	 */
 	public static function activate( $network_wide = false ): void {
 		if ( is_multisite() && $network_wide ) {
-			foreach ( get_sites(
-				array(
-					'fields' => 'ids',
-					'number' => 500,
-				)
-			) as $site ) {
-				switch_to_blog( (int) $site );
-				self::install();
-				restore_current_blog();
-			}
+			// Sites are walked in pages, so a network of any size gets its tables.
+			$page = 0;
+			$more = false;
+			do {
+				$sites = get_sites(
+					array(
+						'fields' => 'ids',
+						'number' => 100,
+						'offset' => $page * 100,
+					)
+				);
+				foreach ( $sites as $site ) {
+					switch_to_blog( (int) $site );
+					self::install();
+					restore_current_blog();
+				}
+				$more = 100 === count( $sites );
+				++$page;
+			} while ( $more && $page < 1000 );
+
 			return;
 		}
 

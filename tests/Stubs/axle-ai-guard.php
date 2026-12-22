@@ -57,6 +57,8 @@ class Aag_Fake_Wpdb {
 	public $calls = array();
 	/** @var array<string, array> Usage rows keyed by period|subject. */
 	public $usage = array();
+	/** @var array<string, bool> Lock rows in the options table. */
+	public $locks = array();
 	/** @var array<int, array> Prompt store rows by call id. */
 	public $prompts = array();
 	/** @var string[] Other queries run. */
@@ -158,13 +160,25 @@ class Aag_Fake_Wpdb {
 			}
 			return 1;
 		}
+		if ( 0 === strpos( $sql, 'INSERT IGNORE INTO %i (option_name' ) ) {
+			$name = $query['args'][1];
+			if ( isset( $this->locks[ $name ] ) ) {
+				return 0;
+			}
+			$this->locks[ $name ] = true;
+			return 1;
+		}
+		if ( 0 === strpos( $sql, 'DELETE FROM %i WHERE option_name = %s' ) ) {
+			unset( $this->locks[ $query['args'][1] ] );
+			return 1;
+		}
 		if ( 0 === strpos( $sql, 'INSERT INTO %i (period' ) ) {
-			list( , $period, $subject, $calls, $tokens, $cost, $blocked, , , $delta ) = $query['args'];
+			list( , $period, $subject, $calls, $tokens, $cost, $blocked, , $token_delta, $delta ) = $query['args'];
 			$key = $period . '|' . $subject;
 			$row = $this->usage[ $key ] ?? array( 'calls' => 0, 'tokens' => 0, 'cost_micros' => 0, 'blocked' => 0 );
 			if ( isset( $this->usage[ $key ] ) ) {
 				$row['calls']      += $calls;
-				$row['tokens']     += $tokens;
+				$row['tokens']      = max( 0, $row['tokens'] + $token_delta );
 				$row['cost_micros'] = max( 0, $row['cost_micros'] + $delta );
 				$row['blocked']    += $blocked;
 			} else {

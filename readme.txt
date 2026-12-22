@@ -127,7 +127,7 @@ Yes. Its request logging and AI Guard both work, side by side; Site Health notes
 
 = Does it work on multisite? =
 
-Yes, per site: each site has its own log, budgets and rules. Network Admin has a network kill switch and a usage summary per site.
+Yes, per site: each site has its own log, budgets and rules. Network Admin has a network kill switch, one monthly budget for the whole network with an optional share per site, and a usage summary per site.
 
 == Screenshots ==
 
