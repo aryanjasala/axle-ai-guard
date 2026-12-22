@@ -158,6 +158,10 @@ abstract class GuardTestCase extends TestCase {
 				},
 				'current_user_can'     => true,
 				'wp_get_connectors'    => array(),
+				'wp_salt'              => 'test-salt',
+				'wp_timezone'          => static function () {
+					return new \DateTimeZone( 'UTC' );
+				},
 			)
 		);
 

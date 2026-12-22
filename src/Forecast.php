@@ -120,7 +120,7 @@ final class Forecast implements Service {
 		}
 		$per_day = $total / $days;
 
-		$month_end = (int) strtotime( gmdate( 'Y-m-01 00:00:00', $now ) . ' +1 month UTC' );
+		$month_end = (int) strtotime( Usage::start_utc( $now, true ) . ' +1 month UTC' );
 		$left_days = max( 0.0, ( $month_end - $now ) / DAY_IN_SECONDS );
 		$out       = array(
 			'subject'   => $subject,
@@ -186,7 +186,7 @@ final class Forecast implements Service {
 	 */
 	public function check( ?int $now = null ): int {
 		$now    = null === $now ? time() : $now;
-		$month  = gmdate( 'Y-m', $now );
+		$month  = Usage::local( 'Y-m', $now );
 		$state  = $this->runaway->state();
 		$sent   = array();
 		$raised = 0;

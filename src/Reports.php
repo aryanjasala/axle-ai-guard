@@ -118,7 +118,7 @@ final class Reports {
 		$rows    = array();
 
 		if ( 'model' === $by ) {
-			$since = 'month' === $period ? gmdate( 'Y-m-01 00:00:00' ) : gmdate( 'Y-m-d 00:00:00' );
+			$since = Usage::start_utc( null, 'month' === $period );
 			foreach ( $this->calls->breakdown( 'model', $since ) as $row ) {
 				$rows[] = array(
 					'name'    => '' !== (string) $row['name'] ? (string) $row['name'] : '-',
