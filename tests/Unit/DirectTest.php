@@ -53,6 +53,21 @@ final class DirectTest extends GuardTestCase {
 		$this->assertSame( '', Direct::provider_for( 'https://example.com/blog/' ) );
 	}
 
+	public function test_connector_hosts_come_from_the_connector_not_from_a_guess(): void {
+		Functions\when( 'wp_get_connectors' )->justReturn(
+			array(
+				'acme'   => array( 'base_url' => 'https://llm.acme.test/v2/' ),
+				'nohost' => array( 'name' => 'No host exposed' ),
+				'oddity' => array( 'base_url' => 'javascript:alert(1)' ),
+			)
+		);
+
+		$this->assertSame( 'acme', Direct::provider_for( 'https://llm.acme.test/v2/chat' ) );
+		$this->assertSame( '', Direct::provider_for( 'https://api.nohost.com/v1/chat' ), 'No guessed api.<id>.com host.' );
+		$this->assertArrayNotHasKey( 'api.acme.com', Direct::hosts() );
+		$this->assertNotContains( 'oddity', Direct::hosts() );
+	}
+
 	public function test_off_by_default_and_other_hosts_untouched(): void {
 		$this->settings->save( array( 'direct_monitoring' => false ) );
 		$this->kill->engage( 'global', '', '', 1 );

@@ -41,7 +41,7 @@ Part of Axle by AryanX, a family of plugins for running WordPress sites safely.
 **Tell the person, and let them ask for more:**
 
 * When a signed-in person's AI call is blocked by a budget, a rate limit or a rule, the block editor and wp-admin show why in plain words, with an Ask for more button. They never see amounts, limits or anyone else's usage.
-* You get the request on the Overview screen. Allow for today gives that person a number of calls (20 by default) until the end of the day (UTC). It is counted in the same atomic counters as everything else, so a burst of parallel calls cannot use more than you gave. Undo ends it.
+* You get the request on the Overview screen. Allow for today gives that person a number of calls (20 by default) until the end of the day (site time zone). It is counted in the same atomic counters as everything else, so a burst of parallel calls cannot use more than you gave. Undo ends it.
 * An allowance never passes a kill switch, plugin approval or a data rule.
 
 **Kill switches:**
@@ -126,7 +126,7 @@ Yes. Its request logging and AI Guard both work, side by side; Site Health notes
 
 = Does it work on multisite? =
 
-Yes, per site: each site has its own log, budgets and rules. Network Admin has a network kill switch and a usage summary per site.
+Yes, per site: each site has its own log, budgets and rules. Network Admin has a network kill switch, one monthly budget for the whole network with an optional share per site, and a usage summary per site.
 
 == Screenshots ==
 

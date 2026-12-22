@@ -16,6 +16,7 @@ use AryanX\Axle\AiGuard\Guard;
 use AryanX\Axle\AiGuard\KillSwitch;
 use AryanX\Axle\AiGuard\Plugin;
 use AryanX\Axle\AiGuard\Policy;
+use AryanX\Axle\AiGuard\Usage;
 use AryanX\Axle\AiGuard\Prices;
 use AryanX\Axle\AiGuard\Reports;
 use AryanX\Axle\AiGuard\Requests;
@@ -691,7 +692,7 @@ final class Page implements Service {
 			'runaway_raised'       => __( 'AI calls resumed, and the limit for this plugin is higher now.', 'axle-ai-guard' ),
 			'runaway_closed'       => __( 'Warning dismissed.', 'axle-ai-guard' ),
 			'runaway_same'         => __( 'Nothing changed: that warning was already dealt with.', 'axle-ai-guard' ),
-			'allowed'              => __( 'Allowed for today. That person can make more AI calls until the end of the day (UTC).', 'axle-ai-guard' ),
+			'allowed'              => __( 'Allowed for today. That person can make more AI calls until the end of the day (site time).', 'axle-ai-guard' ),
 			'allow_undone'         => __( 'The allowance was ended. What the person already used stays counted.', 'axle-ai-guard' ),
 			'request_dismissed'    => __( 'Request dismissed.', 'axle-ai-guard' ),
 			'request_same'         => __( 'Nothing changed: that request was already dealt with.', 'axle-ai-guard' ),
@@ -949,7 +950,7 @@ final class Page implements Service {
 		}
 
 		echo '<section class="axle-card aag-requests" aria-labelledby="aag-requests-title"><h2 class="axle-card__title" id="aag-requests-title">' . esc_html__( 'Asking for more AI', 'axle-ai-guard' ) . '</h2>';
-		echo '<p class="axle-muted">' . esc_html__( 'Allow for today gives a person more calls until the end of the day (UTC). Kill switches, plugin approval and data rules still apply. Undo ends it.', 'axle-ai-guard' ) . '</p>';
+		echo '<p class="axle-muted">' . esc_html__( 'Allow for today gives a person more calls until the end of the day (site time). Kill switches, plugin approval and data rules still apply. Undo ends it.', 'axle-ai-guard' ) . '</p>';
 
 		if ( $open ) {
 			echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Requests waiting', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table aag-request-table"><thead><tr><th scope="col">' . esc_html__( 'Person', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Stopped by', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Plugin', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Asked', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Decide', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
@@ -1157,7 +1158,7 @@ final class Page implements Service {
 	 * Per provider and model, this month.
 	 */
 	private function render_breakdown(): void {
-		$rows = $this->calls->breakdown( 'model', gmdate( 'Y-m-01 00:00:00' ) );
+		$rows = $this->calls->breakdown( 'model', Usage::start_utc( null, true ) );
 		echo '<section class="axle-card" aria-labelledby="aag-models-title"><h2 class="axle-card__title" id="aag-models-title">' . esc_html__( 'Providers and models this month', 'axle-ai-guard' ) . '</h2>';
 		$providers = $this->reports->usage( 'month', 'provider' );
 		if ( ! $providers && ! $rows ) {
@@ -1468,7 +1469,7 @@ final class Page implements Service {
 		self::form_fields( 'budgets' );
 
 		echo '<section class="axle-card"><h2 class="axle-card__title">' . esc_html__( 'Rate limits', 'axle-ai-guard' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Calls per minute. 0 turns a limit off.', 'axle-ai-guard' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Calls per minute. 0 turns a limit off. Visitors who are not logged in are told apart by their full IP address. Behind a proxy or CDN, set AXLE_AI_GUARD_IP_HEADER in wp-config.php (for example HTTP_CF_CONNECTING_IP) and list the proxies in AXLE_AI_GUARD_TRUSTED_PROXIES, or all visitors share one limit. Site Health warns when that looks likely.', 'axle-ai-guard' ) . '</p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
 		$rates = array(
 			'rate_global' => __( 'Whole site', 'axle-ai-guard' ),
@@ -1496,7 +1497,7 @@ final class Page implements Service {
 		echo '<p class="description">' . esc_html(
 			sprintf(
 				/* translators: %s: currency code. */
-				__( 'Empty means no limit. Money in %s. A call that is already running can go past a hard limit by its own size.', 'axle-ai-guard' ),
+				__( 'Empty means no limit. Money in %s. A running call holds its estimated size against the limit, so calls at the same time cannot all pass it. A call can still go past a hard limit by the difference between its estimate and its real size.', 'axle-ai-guard' ),
 				$this->prices->currency()
 			)
 		) . '</p>';
@@ -1534,9 +1535,9 @@ final class Page implements Service {
 
 		echo '<fieldset class="aag-policy" data-subject="' . esc_attr( $subject ) . '"><legend class="aag-policy-title">' . esc_html( $title ) . '</legend><div class="aag-grid">';
 		$fields = array(
-			'daily_tokens'   => array( __( 'Tokens per day', 'axle-ai-guard' ), $policy['daily_tokens'] ? (string) $policy['daily_tokens'] : '' ),
+			'daily_tokens'   => array( __( 'Tokens per day (site time)', 'axle-ai-guard' ), $policy['daily_tokens'] ? (string) $policy['daily_tokens'] : '' ),
 			'monthly_tokens' => array( __( 'Tokens per month', 'axle-ai-guard' ), $policy['monthly_tokens'] ? (string) $policy['monthly_tokens'] : '' ),
-			'daily_cost'     => array( __( 'Money per day', 'axle-ai-guard' ), self::money_field( $policy['daily_cost'] ) ),
+			'daily_cost'     => array( __( 'Money per day (site time)', 'axle-ai-guard' ), self::money_field( $policy['daily_cost'] ) ),
 			'monthly_cost'   => array( __( 'Money per month', 'axle-ai-guard' ), self::money_field( $policy['monthly_cost'] ) ),
 			'per_minute'     => array( __( 'Calls per minute (empty: default)', 'axle-ai-guard' ), $policy['per_minute'] >= 0 ? (string) $policy['per_minute'] : '' ),
 		);
@@ -1681,7 +1682,8 @@ final class Page implements Service {
 		$caller = '';
 		$ctx    = 'admin';
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
-		if ( isset( $_POST['aag_try'] ) && check_admin_referer( 'axle_ai_guard_try' ) ) {
+		if ( isset( $_POST['aag_try'] ) ) {
+			check_admin_referer( 'axle_ai_guard_try' );
 			$text   = isset( $_POST['text'] ) ? sanitize_textarea_field( wp_unslash( $_POST['text'] ) ) : '';
 			$caller = isset( $_POST['caller'] ) ? sanitize_text_field( wp_unslash( $_POST['caller'] ) ) : '';
 			$ctx    = isset( $_POST['context'] ) ? sanitize_key( wp_unslash( $_POST['context'] ) ) : 'admin';
