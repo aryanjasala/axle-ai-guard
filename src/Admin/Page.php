@@ -39,6 +39,8 @@ defined( 'ABSPATH' ) || exit;
 final class Page implements Service {
 
 	public const SLUG = 'axle-ai-guard';
+	private const TH  = array( 'th' => array( 'scope' => true ) );
+	private const BR  = array( 'br' => array() );
 	public const TABS = array( 'overview', 'calls', 'people', 'budgets', 'rules', 'prices', 'settings' );
 
 	/**
@@ -280,6 +282,16 @@ final class Page implements Service {
 		}
 
 		return 'overview';
+	}
+
+	/**
+	 * Writes a download straight to the output stream, as the file it is, never as HTML.
+	 *
+	 * @param string $body The file contents.
+	 */
+	private static function send_file( string $body ): void {
+		header( 'X-Content-Type-Options: nosniff' );
+		file_put_contents( 'php://output', $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents,WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents -- Streams a download.
 	}
 
 	/**
@@ -874,9 +886,9 @@ final class Page implements Service {
 	 * @param string $css     Button class.
 	 */
 	private function kill_button( string $scope, string $subject, bool $on, string $label, string $css = 'button' ): void {
-		$confirm = '';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-kill-form"';
 		if ( $on ) {
-			$confirm = sprintf(
+			printf(
 				' data-aag-confirm="1" data-confirm-title="%1$s" data-confirm-body="%2$s" data-confirm-yes="%3$s"',
 				esc_attr(
 					sprintf(
@@ -889,7 +901,7 @@ final class Page implements Service {
 				esc_attr__( 'Switch off', 'axle-ai-guard' )
 			);
 		}
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-kill-form"' . $confirm . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts above.
+		echo '>';
 		self::form_fields( 'kill' );
 		printf(
 			'<input type="hidden" name="scope" value="%1$s"><input type="hidden" name="subject" value="%2$s"><input type="hidden" name="on" value="%3$s"><button type="submit" class="%4$s aag-kill-toggle" data-scope="%1$s" data-subject="%2$s" data-on="%3$s">%5$s</button>',
@@ -1086,7 +1098,7 @@ final class Page implements Service {
 			$this->budget_bar( 'plugin:' . $name );
 			echo '</td>';
 			echo '<td>' . wp_kses_post( isset( $last[ $name ] ) ? self::when( $last[ $name ] ) : AxleUi::relative_time( 0, '-' ) ) . '</td>';
-			echo '<td>' . ( $killed ? '<span class="axle-badge axle-badge--error">' . esc_html__( 'Switched off', 'axle-ai-guard' ) . '</span>' : self::status_badge( $status ) ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in status_badge().
+			echo '<td>' . wp_kses_post( $killed ? '<span class="axle-badge axle-badge--error">' . esc_html__( 'Switched off', 'axle-ai-guard' ) . '</span>' : self::status_badge( $status ) ) . '</td>';
 			echo '<td>';
 			$this->kill_button( 'plugin', $name, ! $killed, $killed ? __( 'Turn on', 'axle-ai-guard' ) : __( 'Switch off', 'axle-ai-guard' ) );
 			echo '</td></tr>';
@@ -1166,7 +1178,7 @@ final class Page implements Service {
 			/* translators: 1: subject, 2: percentage. */
 			esc_attr( sprintf( __( 'Budget of %1$s: %2$d%% used', 'axle-ai-guard' ), $subject, $pct ) ),
 			esc_html( $text ),
-			$word, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped strings above.
+			wp_kses_post( $word ),
 			$full ? 'aag-bar-full' : ( $soft ? 'aag-bar-soft' : '' )
 		);
 	}
@@ -1449,20 +1461,20 @@ final class Page implements Service {
 		};
 
 		echo '<section class="axle-card" aria-labelledby="aag-roles-title"><h2 class="axle-card__title" id="aag-roles-title">' . esc_html__( 'By role', 'axle-ai-guard' ) . '</h2>';
-		echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Usage by role', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table aag-people-roles"><thead><tr>' . $headings( __( 'Role', 'axle-ai-guard' ) ) . '<th scope="col">' . esc_html__( 'Users', 'axle-ai-guard' ) . '</th></tr></thead><tbody>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Usage by role', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table aag-people-roles"><thead><tr>' . wp_kses( $headings( __( 'Role', 'axle-ai-guard' ) ), self::TH ) . '<th scope="col">' . esc_html__( 'Users', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
 		foreach ( $report['roles'] as $row ) {
-			echo '<tr data-role="' . esc_attr( $row['role'] ) . '"><th scope="row">' . esc_html( $row['label'] ) . '</th><td>' . esc_html( number_format_i18n( $row['calls'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['blocked'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['tokens'] ) ) . '</td><td>' . $cost( $row['costs'] ) . '</td><td>' . esc_html( number_format_i18n( $row['users'] ) ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by $cost().
+			echo '<tr data-role="' . esc_attr( $row['role'] ) . '"><th scope="row">' . esc_html( $row['label'] ) . '</th><td>' . esc_html( number_format_i18n( $row['calls'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['blocked'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['tokens'] ) ) . '</td><td>' . wp_kses( $cost( $row['costs'] ), self::BR ) . '</td><td>' . esc_html( number_format_i18n( $row['users'] ) ) . '</td></tr>';
 		}
 		echo '</tbody></table></div></section>';
 
 		echo '<section class="axle-card" aria-labelledby="aag-users-title"><h2 class="axle-card__title" id="aag-users-title">' . esc_html__( 'By user', 'axle-ai-guard' ) . '</h2>';
-		echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Usage by user', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table aag-people-users"><thead><tr>' . $headings( __( 'User', 'axle-ai-guard' ) ) . '<th scope="col">' . esc_html__( 'Role', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Last call', 'axle-ai-guard' ) . '</th></tr></thead><tbody>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Usage by user', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table aag-people-users"><thead><tr>' . wp_kses( $headings( __( 'User', 'axle-ai-guard' ) ), self::TH ) . '<th scope="col">' . esc_html__( 'Role', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Last call', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
 		foreach ( $report['users'] as $row ) {
 			$who = esc_html( $row['name'] );
 			if ( '' !== $row['login'] && $row['login'] !== $row['name'] ) {
 				$who .= ' <span class="axle-muted">(' . esc_html( $row['login'] ) . ')</span>';
 			}
-			echo '<tr data-user="' . esc_attr( (string) $row['user_id'] ) . '"><th scope="row">' . $who . '</th><td>' . esc_html( number_format_i18n( $row['calls'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['blocked'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['tokens'] ) ) . '</td><td>' . $cost( $row['costs'] ) . '</td><td>' . esc_html( UserReport::role_label( $row['role'] ) ) . '</td><td>' . self::when( (string) $row['last_call'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and by $cost() and when().
+			echo '<tr data-user="' . esc_attr( (string) $row['user_id'] ) . '"><th scope="row">' . wp_kses_post( $who ) . '</th><td>' . esc_html( number_format_i18n( $row['calls'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['blocked'] ) ) . '</td><td>' . esc_html( number_format_i18n( $row['tokens'] ) ) . '</td><td>' . wp_kses( $cost( $row['costs'] ), self::BR ) . '</td><td>' . esc_html( UserReport::role_label( $row['role'] ) ) . '</td><td>' . wp_kses_post( self::when( (string) $row['last_call'] ) ) . '</td></tr>';
 		}
 		echo '</tbody></table></div></section>';
 
@@ -1712,7 +1724,7 @@ final class Page implements Service {
 		echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Callers', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table aag-approvals"><thead><tr><th scope="col">' . esc_html__( 'Caller', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Type', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'First seen in', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Status', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Change', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
 		foreach ( $callers as $key => $caller ) {
 			$status = (string) ( $caller['status'] ?? 'approved' );
-			echo '<tr><th scope="row"><code>' . esc_html( (string) $key ) . '</code></th><td>' . esc_html( (string) ( $caller['type'] ?? '' ) ) . '</td><td><code>' . esc_html( (string) ( $caller['file'] ?? '' ) ) . '</code></td><td>' . self::status_badge( $status ) . '</td><td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in status_badge().
+			echo '<tr><th scope="row"><code>' . esc_html( (string) $key ) . '</code></th><td>' . esc_html( (string) ( $caller['type'] ?? '' ) ) . '</td><td><code>' . esc_html( (string) ( $caller['file'] ?? '' ) ) . '</code></td><td>' . wp_kses_post( self::status_badge( $status ) ) . '</td><td>';
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-inline-form" data-aag-confirm="deny" data-confirm-title="' . esc_attr( sprintf( /* translators: %s: caller key. */ __( 'Deny %s?', 'axle-ai-guard' ), (string) $key ) ) . '" data-confirm-body="' . esc_attr__( 'Its AI calls are blocked until you approve it again. You can undo this from the notice that follows.', 'axle-ai-guard' ) . '" data-confirm-yes="' . esc_attr__( 'Deny', 'axle-ai-guard' ) . '">';
 			self::form_fields( 'callers' );
 			echo '<input type="hidden" name="caller" value="' . esc_attr( (string) $key ) . '"><input type="hidden" name="prev" value="' . esc_attr( $status ) . '">';
@@ -2388,7 +2400,7 @@ final class Page implements Service {
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="axle-ai-guard-' . $by . 's-' . $period . '-' . gmdate( 'Y-m-d' ) . '.csv"' );
-		echo UserReport::to_csv( $rows ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A CSV download, not HTML.
+		self::send_file( UserReport::to_csv( $rows ) );
 		exit;
 	}
 
@@ -2474,7 +2486,7 @@ final class Page implements Service {
 			nocache_headers();
 			header( 'Content-Type: application/json; charset=utf-8' );
 			header( 'Content-Disposition: attachment; filename="axle-ai-guard-prices.json"' );
-			echo $this->prices->export_json(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A JSON download, not HTML.
+			self::send_file( $this->prices->export_json() );
 			exit;
 		}
 		if ( 'import' === $do ) {

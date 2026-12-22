@@ -211,7 +211,7 @@ final class AxleUi {
 			foreach ( (array) $args['links'] as $link ) {
 				$links[] = '<a href="' . esc_url( (string) $link[0] ) . '">' . esc_html( (string) $link[1] ) . '</a>';
 			}
-			echo implode( ' | ', $links ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each link is escaped above.
+			echo wp_kses( implode( ' | ', $links ), array( 'a' => array( 'href' => true ) ) );
 			?>
 </p>
 		<?php endif; ?>
