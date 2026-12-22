@@ -106,6 +106,18 @@ final class Reports {
 	}
 
 	/**
+	 * Answers reused instead of calling the provider, with the tokens and cost they saved.
+	 *
+	 * @param string $period day or month.
+	 * @return array{calls: int, tokens: int, cost: int, blocked: int}
+	 */
+	public function reused( string $period ): array {
+		$periods = Usage::periods();
+
+		return $this->usage->get( 'month' === $period ? $periods['month'] : $periods['day'], Reuse::SUBJECT );
+	}
+
+	/**
 	 * Usage grouped by plugin, provider, model or user.
 	 *
 	 * @param string $period day or month.
