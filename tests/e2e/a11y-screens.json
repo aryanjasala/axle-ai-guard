@@ -52,14 +52,14 @@
     {
       "name": "Admin bar node and notice while a runaway is flagged",
       "setup": [{ "js": "seed.js", "call": "reset" }, ["axle-ai-guard", "settings", "set", "runaway_mode", "alert"], { "js": "seed.js", "call": "seedRunaway" }],
-      "url": "/wp-admin/index.php",
+      "url": "/wp-admin/tools.php?page=axle-ai-guard",
       "include": ["#wp-admin-bar-axle-ai-guard", ".aag-runaway-notice"],
       "cleanup": [{ "js": "seed.js", "call": "unseed" }]
     },
     {
       "name": "Admin bar node and notice while AI is off",
       "setup": [{ "js": "seed.js", "call": "reset" }, ["axle-ai-guard", "kill"]],
-      "url": "/wp-admin/index.php",
+      "url": "/wp-admin/tools.php?page=axle-ai-guard",
       "include": [".aag-kill-notice", "#wp-admin-bar-axle-ai-guard"],
       "cleanup": [{ "js": "seed.js", "call": "unseed" }]
     },
