@@ -283,10 +283,21 @@ final class Page implements Service {
 	}
 
 	/**
-	 * Notices on every admin screen: kill switches on, and a degraded guard.
+	 * Whether the screen being shown is the AI Guard screen.
+	 *
+	 * @return bool
+	 */
+	public static function on_own_screen(): bool {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+		return null !== $screen && 'tools_page_' . self::SLUG === $screen->id;
+	}
+
+	/**
+	 * Notices on the AI Guard screen only: kill switches on, runaway callers and a degraded guard.
 	 */
 	public function notices(): void {
-		if ( ! current_user_can( Plugin::capability() ) ) {
+		if ( ! self::on_own_screen() || ! current_user_can( Plugin::capability() ) ) {
 			return;
 		}
 
