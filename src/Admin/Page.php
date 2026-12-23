@@ -853,6 +853,12 @@ final class Page implements Service {
 			);
 		}
 
+		$reused = $this->reports->reused( 'month' );
+		if ( $reused['calls'] > 0 ) {
+			$cards[] = array( 'id' => 'month-reused', 'label' => __( 'Answers reused this month', 'axle-ai-guard' ), 'value' => $reused['calls'], 'kind' => 'number' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			$cards[] = array( 'id' => 'month-saved', 'label' => __( 'Estimated cost saved this month', 'axle-ai-guard' ), 'value' => $reused['cost'], 'kind' => 'cost' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		}
+
 		return $cards;
 	}
 
