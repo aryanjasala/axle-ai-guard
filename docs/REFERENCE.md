@@ -251,12 +251,11 @@ Category `axle-ai-guard`, all behind `axle_ai_guard_manage`, all listed for the 
 | `axle-ai-guard/get-user-usage` | readonly | `period` (today, 7d, 30d, month, last_month), `by` (user, role) | `totals`, `groups` (users or roles) with calls, blocked, tokens, costs per currency (micro-units), `truncated` |
 | `axle-ai-guard/list-calls` | readonly | `status`, `plugin`, `provider`, `model`, `context`, `since`, `limit`, `include_preview` | Calls with their data profile; previews only when asked and stored |
 | `axle-ai-guard/get-limits` | readonly | none | Budgets with usage, rate limits, data rule modes, kill switches that are on |
-| `axle-ai-guard/engage-kill-switch` | idempotent | `scope` (global, plugin, provider, context), `subject`, `reason` | `{ scope, subject, changed, on }` |
 | `axle-ai-guard/test-data-rules` | readonly | `text`, `plugin`, `context` | Findings, the redacted text, whether it would be blocked, the outcome, the deciding rule and where each match is |
 | `axle-ai-guard/get-runaway-status` | readonly | none | Mode, each caller's hour against its baseline and limit, open events, month-end forecasts |
 | `axle-ai-guard/list-access-requests` | readonly | `status` (open, allowed, dismissed, all) | `requests` with person, rule, plugin, time, status |
 
-An agent can pause a runaway caller with the kill switch ability and read its status; only a person resumes it. There is no ability to turn a switch off, raise a budget, loosen a rule or allow a person for today. Axle Read-Only Mode still allows the readonly ones during a freeze.
+Every ability only reads. None pulls or releases a kill switch, raises a budget, loosens a rule or allows a person for today: only a person in wp-admin or on WP-CLI can. Axle Read-Only Mode still allows the readonly ones during a freeze.
 
 ## REST API
 

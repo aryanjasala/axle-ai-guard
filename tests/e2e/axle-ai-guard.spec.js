@@ -111,7 +111,7 @@ test.describe( 'Axle AI Guard', () => {
 		expect( one( 'SELECT ip FROM wp_axle_ai_guard_calls ORDER BY id DESC LIMIT 1' ) ).toMatch( /\.0$|::$/ );
 	} );
 
-	test( 'kill switches per plugin, from WP-CLI, the screen and an ability', async ( { page } ) => {
+	test( 'kill switches per plugin, from WP-CLI and the screen, and abilities see them', async ( { page } ) => {
 		wp( 'axle-ai-guard', 'kill', '--plugin=caller-b', '--reason=Testing' );
 		expect( await call( 'caller-b' ) ).toMatchObject( { ok: false, code: 'prompt_prevented', status: 503 } );
 		expect( lastCall() ).toMatchObject( { status: 'blocked', rule: 'kill:plugin', caller: 'caller-b' } );
@@ -126,9 +126,7 @@ test.describe( 'Axle AI Guard', () => {
 
 		const agent = await appPasswordClient( 'admin', 'AI Guard e2e agent' );
 		try {
-			const engaged = await agent.call( 'POST', '/wp-abilities/v1/abilities/axle-ai-guard/engage-kill-switch/run', { input: { scope: 'plugin', subject: 'caller-a', reason: 'Agent saw a loop' } } );
-			expect( engaged.status ).toBe( 200 );
-			expect( engaged.body ).toMatchObject( { scope: 'plugin', subject: 'caller-a', changed: true, on: true } );
+			wp( 'axle-ai-guard', 'kill', '--plugin=caller-a', '--reason=Agent saw a loop' );
 			expect( option( 'axle_ai_guard_kill' ).plugin[ 'caller-a' ].reason ).toBe( 'Agent saw a loop' );
 			expect( ( await call( 'caller-a' ) ).ok ).toBe( false );
 
@@ -139,10 +137,10 @@ test.describe( 'Axle AI Guard', () => {
 			const limits = await agent.call( 'GET', '/wp-abilities/v1/abilities/axle-ai-guard/get-limits/run' );
 			expect( limits.body.kill.map( ( entry ) => entry.subject ) ).toContain( 'caller-a' );
 
-			// No ability turns a switch back off.
+			// Every ability only reads: none switches AI off or on.
 			const list = await agent.call( 'GET', '/wp-abilities/v1/abilities?category=axle-ai-guard&per_page=50' );
 			const names = list.body.map( ( ability ) => ability.name ).sort();
-			expect( names ).toEqual( [ 'axle-ai-guard/engage-kill-switch', 'axle-ai-guard/get-limits', 'axle-ai-guard/get-runaway-status', 'axle-ai-guard/get-usage', 'axle-ai-guard/get-user-usage',
+			expect( names ).toEqual( [ 'axle-ai-guard/get-limits', 'axle-ai-guard/get-runaway-status', 'axle-ai-guard/get-usage', 'axle-ai-guard/get-user-usage',
 				'axle-ai-guard/list-access-requests', 'axle-ai-guard/list-calls', 'axle-ai-guard/test-data-rules' ] );
 		} finally {
 			await agent.dispose();

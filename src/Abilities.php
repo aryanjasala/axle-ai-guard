@@ -1,6 +1,6 @@
 <?php
 /**
- * Abilities: read AI usage and pull the kill switch.
+ * Abilities: read AI usage, limits and requests.
  *
  * @package AryanX\Axle\AiGuard
  */
@@ -11,9 +11,9 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * An agent can read usage, calls, limits and the requests people made for more
- * AI, test the data rules and stop AI spending with the kill switch. No ability
- * turns a switch back off, raises a budget, loosens a rule or allows a person
- * for today: only a person in wp-admin or on WP-CLI can.
+ * AI, and test the data rules. Every ability only reads: none changes a kill
+ * switch, a budget or a rule, or allows a person for today. Only a person in
+ * wp-admin or on WP-CLI can.
  */
 final class Abilities implements Service {
 
@@ -25,13 +25,6 @@ final class Abilities implements Service {
 	 * @var Reports
 	 */
 	private Reports $reports;
-
-	/**
-	 * Kill switches.
-	 *
-	 * @var KillSwitch
-	 */
-	private KillSwitch $kill;
 
 	/**
 	 * The call log.
@@ -64,16 +57,14 @@ final class Abilities implements Service {
 	/**
 	 * Sets up the abilities.
 	 *
-	 * @param Reports    $reports  Reports.
-	 * @param KillSwitch $kill     Kill switches.
-	 * @param Calls      $calls    The call log.
-	 * @param Runaway    $runaway  Runaway guard.
-	 * @param Forecast   $forecast Forecast.
-	 * @param Requests   $requests Requests for more AI.
+	 * @param Reports  $reports  Reports.
+	 * @param Calls    $calls    The call log.
+	 * @param Runaway  $runaway  Runaway guard.
+	 * @param Forecast $forecast Forecast.
+	 * @param Requests $requests Requests for more AI.
 	 */
-	public function __construct( Reports $reports, KillSwitch $kill, Calls $calls, Runaway $runaway, Forecast $forecast, Requests $requests ) {
+	public function __construct( Reports $reports, Calls $calls, Runaway $runaway, Forecast $forecast, Requests $requests ) {
 		$this->reports  = $reports;
-		$this->kill     = $kill;
 		$this->calls    = $calls;
 		$this->runaway  = $runaway;
 		$this->forecast = $forecast;
@@ -278,47 +269,6 @@ final class Abilities implements Service {
 		);
 
 		$this->ability(
-			'engage-kill-switch',
-			__( 'Switch AI calls off', 'axle-ai-guard' ),
-			__( 'Turns a kill switch on: for the whole site, one plugin (caller key such as a plugin folder), one provider or one context (admin, front, cron, rest, ajax, cli). Calls in that scope are blocked until a person turns it off in wp-admin or with WP-CLI. There is no ability to turn it off.', 'axle-ai-guard' ),
-			array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'scope'   => array(
-						'type'    => 'string',
-						'enum'    => KillSwitch::SCOPES,
-						'default' => 'global',
-					),
-					'subject' => array(
-						'type'        => 'string',
-						'description' => 'Caller key, provider id or context. Not used for global.',
-					),
-					'reason'  => array(
-						'type'      => 'string',
-						'maxLength' => 500,
-					),
-				),
-				'required'             => array( 'reason' ),
-				'additionalProperties' => false,
-			),
-			array(
-				'type'       => 'object',
-				'properties' => array(
-					'scope'   => array( 'type' => 'string' ),
-					'subject' => array( 'type' => 'string' ),
-					'changed' => array( 'type' => 'boolean' ),
-					'on'      => array( 'type' => 'boolean' ),
-				),
-			),
-			array( $this, 'engage_kill_switch' ),
-			array(
-				'readonly'    => false,
-				'destructive' => false,
-				'idempotent'  => true,
-			)
-		);
-
-		$this->ability(
 			'test-data-rules',
 			__( 'Test the data rules', 'axle-ai-guard' ),
 			__( 'Runs the data rules on a text with no AI call: what each detector found, the text with redact-mode findings replaced, and whether a call with this text would be blocked.', 'axle-ai-guard' ),
@@ -366,7 +316,7 @@ final class Abilities implements Service {
 		$this->ability(
 			'get-runaway-status',
 			__( 'Get runaway protection status', 'axle-ai-guard' ),
-			__( 'The runaway mode, each plugin\'s AI calls this hour against its usual number and its limit, the runaway events waiting for a person, and the month-end forecast of each monthly budget. An agent can pause a plugin with the kill switch ability; only a person resumes it.', 'axle-ai-guard' ),
+			__( 'The runaway mode, each plugin\'s AI calls this hour against its usual number and its limit, the runaway events waiting for a person, and the month-end forecast of each monthly budget.', 'axle-ai-guard' ),
 			array(
 				'type'                 => 'object',
 				'properties'           => array(),
@@ -502,30 +452,6 @@ final class Abilities implements Service {
 	 */
 	public function get_limits(): array {
 		return $this->reports->limits();
-	}
-
-	/**
-	 * Ability: turns a kill switch on.
-	 *
-	 * @param array|null $input Input.
-	 * @return array|\WP_Error
-	 */
-	public function engage_kill_switch( $input = null ) {
-		$input   = (array) $input;
-		$scope   = (string) ( $input['scope'] ?? 'global' );
-		$subject = 'global' === $scope ? '' : (string) ( $input['subject'] ?? '' );
-		if ( 'global' !== $scope && '' === $subject ) {
-			return new \WP_Error( 'axle_ai_guard_subject_required', __( 'Say which plugin, provider or context to switch off.', 'axle-ai-guard' ), array( 'status' => 400 ) );
-		}
-
-		$changed = $this->kill->engage( $scope, $subject, (string) ( $input['reason'] ?? '' ), get_current_user_id() );
-
-		return array(
-			'scope'   => $scope,
-			'subject' => $subject,
-			'changed' => $changed,
-			'on'      => $this->kill->is_on( $scope, strtolower( $subject ) ),
-		);
 	}
 
 	/**

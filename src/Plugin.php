@@ -264,7 +264,7 @@ final class Plugin {
 			$this->forecast,
 			new Privacy( $this->calls, $this->usage, $this->requests, $this->allowance ),
 			new Wall(),
-			new Abilities( $this->reports, $this->kill, $this->calls, $this->runaway, $this->forecast, $this->requests ),
+			new Abilities( $this->reports, $this->calls, $this->runaway, $this->forecast, $this->requests ),
 			new Controller( $this->reports, $this->kill, $this->calls, $this->runaway, $this->prices, $this->requests ),
 			new Page( $this->settings, $this->policy, $this->kill, $this->detectors, $this->prices, $this->calls, $this->reports, $this->cleanup, $this->runaway, $this->forecast, $this->requests, $this->allowance ),
 			new Network( $this->usage ),
