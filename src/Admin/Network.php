@@ -93,10 +93,31 @@ final class Network implements Service {
 
 		echo '<section class="axle-card"><h2 class="axle-card__title">' . esc_html__( 'Usage this month per site', 'axle-ai-guard' ) . '</h2>';
 		echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Site', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Calls', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Tokens', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Cost', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Blocked', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
+
+		/**
+		 * Filters how many sites the network usage table shows per page. Each row switches to the
+		 * site, so keep it small.
+		 *
+		 * @param int $per_page Default 50, between 10 and 200.
+		 */
+		$per_page = max( 10, min( 200, (int) apply_filters( 'axle_ai_guard_network_sites_per_page', 50 ) ) );
+		$total    = (int) get_sites(
+			array(
+				'count'  => true,
+				'number' => 0,
+			)
+		);
+		$pages    = max( 1, (int) ceil( $total / $per_page ) );
+		$paged    = isset( $_GET['paged'] ) ? absint( wp_unslash( $_GET['paged'] ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Page number of a read-only list.
+		$paged    = max( 1, min( $pages, $paged ) );
+
 		foreach ( get_sites(
 			array(
-				'number' => 200,
-				'fields' => 'ids',
+				'number'  => $per_page,
+				'offset'  => ( $paged - 1 ) * $per_page,
+				'orderby' => 'id',
+				'order'   => 'ASC',
+				'fields'  => 'ids',
 			)
 		) as $site_id ) {
 			switch_to_blog( (int) $site_id );
@@ -114,7 +135,31 @@ final class Network implements Service {
 			}
 			echo '</tr>';
 		}
-		echo '</tbody></table></section>';
+		echo '</tbody></table>';
+		if ( $total > $per_page ) {
+			echo '<p class="axle-muted">' . esc_html(
+				sprintf(
+					/* translators: 1: first site number, 2: last site number, 3: total sites. */
+					__( 'Showing sites %1$s to %2$s of %3$s.', 'axle-ai-guard' ),
+					number_format_i18n( ( $paged - 1 ) * $per_page + 1 ),
+					number_format_i18n( min( $total, $paged * $per_page ) ),
+					number_format_i18n( $total )
+				)
+			) . '</p>';
+			echo '<nav class="aag-pages" aria-label="' . esc_attr__( 'Pages', 'axle-ai-guard' ) . '">';
+			echo wp_kses_post(
+				(string) paginate_links(
+					array(
+						'base'    => add_query_arg( 'paged', '%#%' ),
+						'format'  => '',
+						'current' => $paged,
+						'total'   => $pages,
+					)
+				)
+			);
+			echo '</nav>';
+		}
+		echo '</section>';
 		AxleUi::footer();
 		echo '</div>';
 	}
