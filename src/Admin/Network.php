@@ -232,10 +232,10 @@ final class Network implements Service {
 	 * Saves the network budget.
 	 */
 	public function handle_budget(): void {
+		check_admin_referer( 'axle_ai_guard_network_budget' );
 		if ( ! current_user_can( 'manage_network_options' ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to manage AI Guard.', 'axle-ai-guard' ), '', array( 'response' => 403 ) );
 		}
-		check_admin_referer( 'axle_ai_guard_network_budget' );
 
 		$cost = isset( $_POST['monthly_cost'] ) ? Prices::to_micros( sanitize_text_field( wp_unslash( $_POST['monthly_cost'] ) ) ) : 0;
 		NetworkBudget::save(
@@ -261,10 +261,10 @@ final class Network implements Service {
 	 * Turns the network switch on or off.
 	 */
 	public function handle(): void {
+		check_admin_referer( 'axle_ai_guard_network_kill' );
 		if ( ! current_user_can( 'manage_network_options' ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to manage AI Guard.', 'axle-ai-guard' ), '', array( 'response' => 403 ) );
 		}
-		check_admin_referer( 'axle_ai_guard_network_kill' );
 
 		$on = isset( $_POST['on'] ) && '1' === sanitize_key( wp_unslash( $_POST['on'] ) );
 		if ( $on ) {

@@ -2333,10 +2333,10 @@ final class Page implements Service {
 	 * @param string $action Action without the prefix.
 	 */
 	private static function verify( string $action ): void {
+		check_admin_referer( 'axle_ai_guard_' . $action );
 		if ( ! current_user_can( Plugin::capability() ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to manage AI Guard.', 'axle-ai-guard' ), '', array( 'response' => 403 ) );
 		}
-		check_admin_referer( 'axle_ai_guard_' . $action );
 	}
 
 	/**
