@@ -223,6 +223,9 @@ class Aag_Fake_Wpdb {
 
 	public function get_results( $query, $output = null ) {
 		$sql = is_array( $query ) ? $query['sql'] : (string) $query;
+		if ( 0 === strpos( $sql, 'SELECT * FROM %i WHERE 1=1 ORDER BY id DESC' ) ) {
+			return array_reverse( array_values( $this->calls ) );
+		}
 		if ( 0 === strpos( $sql, 'SELECT period, calls, tokens, cost_micros FROM %i WHERE subject' ) ) {
 			list( , $subject, $from, $to ) = $query['args'];
 			$rows = array();
