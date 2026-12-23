@@ -4,7 +4,7 @@ Tags: ai, ai client, budget, privacy, kill switch
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -142,6 +142,23 @@ Yes, per site: each site has its own log, budgets and rules. Network Admin has a
 8. The request on the Overview screen, with Allow for today.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: show answers reused and cost saved on the Overview
+* Fix: escape admin output where it is printed
+* Fix: show AI Guard notices only on its own screen
+* Fix: remove the ability that switches AI off
+* New: reuse an identical AI answer for plugins that opt in
+* New: test a data rule or a budget against recent calls
+* Fix: drop a staged call that never reached its before event
+* Fix: page the network usage table and create tables on every site
+* Fix: tell anonymous visitors apart in the AI rate limit
+* Fix: run daily and monthly counters on site time
+* New: one monthly AI budget for a whole network
+* Fix: watch connector hosts from their real data
+* Fix: stop two access requests at once from overwriting each other
+* Fix: keep empty JSON objects when redacting a request body
+* Fix: hold the estimate of a running call against budgets
 
 = 1.1.0 =
 * New: wrap long code values on small screens and prefix the UI asset handles
