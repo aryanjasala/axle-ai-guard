@@ -48,6 +48,7 @@ Part of Axle by AryanX, a family of plugins for running WordPress sites safely.
 **Kill switches:**
 
 * For the whole site, one plugin, one provider or one context, from the screen, WP-CLI, an ability or the `AXLE_AI_GUARD_KILL` constant in wp-config.php. On multisite, a network switch.
+* Reuse an identical answer: opt a plugin in and the same request from it, for the same person, within a set time is answered from a stored copy. The provider is not called, budgets are not charged and the log shows what it saved. Never for calls with files or personal data found by a data rule. One button forgets every stored answer.
 * Runaway protection learns how many calls each plugin makes in a normal hour. A plugin that makes ten times that (and at least 100 in an hour) is paused on its own on new installs, or flagged on existing ones, you get an alert, and one click resumes it, with or without a higher limit.
 * Optional auto-trip when the monthly money budget is reached, or when too many calls fail in 5 minutes.
 * While a switch is on, or a runaway is flagged, administrators see a notice and "AI is off" (or "AI warning") in the toolbar, also on phones.

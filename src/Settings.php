@@ -171,6 +171,7 @@ final class Settings {
 			'models'         => array(),
 			'roles'          => array(),
 			'block_files'    => false,
+			'reuse_minutes'  => 0,
 		);
 	}
 
@@ -255,14 +256,29 @@ final class Settings {
 		foreach ( array( 'daily_tokens', 'monthly_tokens', 'daily_cost', 'monthly_cost' ) as $key ) {
 			$clean[ $key ] = max( 0, (int) ( $policy[ $key ] ?? 0 ) );
 		}
-		$clean['per_minute']  = isset( $policy['per_minute'] ) && '' !== $policy['per_minute'] ? max( -1, (int) $policy['per_minute'] ) : -1;
-		$clean['contexts']    = array_values( array_intersect( self::CONTEXTS, self::words( $policy['contexts'] ?? array() ) ) );
-		$clean['providers']   = self::words( $policy['providers'] ?? array() );
-		$clean['models']      = self::words( $policy['models'] ?? array() );
-		$clean['roles']       = self::words( $policy['roles'] ?? array() );
-		$clean['block_files'] = ! empty( $policy['block_files'] );
+		$clean['per_minute']    = isset( $policy['per_minute'] ) && '' !== $policy['per_minute'] ? max( -1, (int) $policy['per_minute'] ) : -1;
+		$clean['contexts']      = array_values( array_intersect( self::CONTEXTS, self::words( $policy['contexts'] ?? array() ) ) );
+		$clean['providers']     = self::words( $policy['providers'] ?? array() );
+		$clean['models']        = self::words( $policy['models'] ?? array() );
+		$clean['roles']         = self::words( $policy['roles'] ?? array() );
+		$clean['block_files']   = ! empty( $policy['block_files'] );
+		$clean['reuse_minutes'] = max( 0, min( self::max_reuse_minutes(), (int) ( $policy['reuse_minutes'] ?? 0 ) ) );
 
 		return $clean;
+	}
+
+	/**
+	 * The longest time an answer may be reused, in minutes.
+	 *
+	 * @return int
+	 */
+	public static function max_reuse_minutes(): int {
+		/**
+		 * Filters the longest time, in minutes, a plugin's answers may be reused.
+		 *
+		 * @param int $minutes Default 10080 (a week).
+		 */
+		return max( 1, (int) apply_filters( 'axle_ai_guard_reuse_max_minutes', 10080 ) );
 	}
 
 	/**

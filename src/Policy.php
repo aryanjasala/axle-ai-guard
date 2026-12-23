@@ -492,6 +492,16 @@ final class Policy {
 	}
 
 	/**
+	 * Counts a call answered from a stored answer: what it saved, not what it cost.
+	 *
+	 * @param int $tokens Tokens the original call used.
+	 * @param int $cost   What the original call cost, in micro-units.
+	 */
+	public function record_reuse( int $tokens, int $cost ): void {
+		$this->usage->add( array( Reuse::SUBJECT ), 1, $tokens, $cost );
+	}
+
+	/**
 	 * Counts a blocked call.
 	 *
 	 * @param array $call Call details.

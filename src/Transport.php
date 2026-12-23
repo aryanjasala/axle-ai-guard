@@ -77,6 +77,15 @@ final class Transport implements HttpTransporterInterface {
 			$bytes = 0;
 		}
 
+		if ( $frame && ! empty( $frame['reuse'] ) && ! $frame['redact'] ) {
+			$stored = $this->guard->reuse_lookup( (string) $request->getUri(), (string) $request->getBody() );
+			if ( $stored ) {
+				$this->guard->note_http( $bytes, $stored['status'], strlen( $stored['body'] ) );
+
+				return new Response( $stored['status'], $stored['headers'], $stored['body'] );
+			}
+		}
+
 		$this->guard->set_sending( true );
 		try {
 			$response = $this->inner->send( $request, $options );
@@ -91,6 +100,9 @@ final class Transport implements HttpTransporterInterface {
 
 		if ( $frame ) {
 			$this->guard->note_http( $bytes, $response->getStatusCode(), strlen( (string) $response->getBody() ) );
+			if ( ! empty( $frame['reuse'] ) ) {
+				$this->guard->reuse_keep( $response->getStatusCode(), (array) $response->getHeaders(), (string) $response->getBody() );
+			}
 		}
 
 		return $response;

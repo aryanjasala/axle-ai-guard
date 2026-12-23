@@ -122,6 +122,21 @@ final class CliTest extends GuardTestCase {
 		$this->assertStringContainsString( 'use --from=admin', $message );
 	}
 
+	public function test_reuse_set_opts_a_plugin_in_and_clear_bumps_the_generation(): void {
+		$this->command()->reuse( array( 'set', 'seo-writer' ), array( 'minutes' => '45' ) );
+		$this->assertSame( 45, $this->settings->policy( 'plugin:seo-writer' )['reuse_minutes'] );
+
+		$message = self::refusal(
+			function () {
+				$this->command()->reuse( array( 'set', 'seo-writer' ), array() );
+			}
+		);
+		$this->assertStringContainsString( 'reuse set <plugin>', $message );
+
+		$this->command()->reuse( array( 'clear' ), array() );
+		$this->assertSame( 1, (int) get_option( 'axle_ai_guard_reuse_gen', 0 ) );
+	}
+
 	public function test_replay_tests_a_rule_against_the_log_and_changes_nothing(): void {
 		$this->db->insert(
 			'wp_axle_ai_guard_calls',

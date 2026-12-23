@@ -39,6 +39,10 @@ Rate limits are not replayed: the minute counters are deleted within the hour.
 
 On Data rules, paste text, pick a plugin and a context, and see the text with every match marked and labelled with its detector and mode, the outcome (sent as it is, sent redacted, blocked) and the rule that decided. It runs the live detection path (`Guard::data_check()`, so `axle_ai_guard_policy` applies too). The text is posted to the page and answered in the same request: it is not stored and not sent anywhere.
 
+## Reuse an identical answer
+
+On Budgets and limits, a plugin can opt in with **Reuse identical answers for (minutes)**. While that time lasts, the same request from that plugin for the same person (the same provider, model and body) is answered from a stored copy: the provider is not called, nothing is counted against budgets, and the call log shows "reused, saved" with the tokens and cost the first call had. Calls with files, calls where a data rule found something and calls that failed are never stored. Stored answers are kept in transients for that time only, never longer than a week, and **Forget every stored answer** (or `wp axle-ai-guard reuse clear`) ends them at once. Erasing a person through the privacy tools forgets them too. Reuse is off for every plugin until you turn it on.
+
 ## Callers
 
 Core passes no caller, so the plugin walks the backtrace and takes the first frame outside WordPress core and outside this plugin. The caller key is the plugin folder (`chatbot`), `mu:<name>` for a must-use plugin, `theme:<slug>`, `core` or `unknown`. A shared library inside one plugin, used by another, shows up as the first one. The file and line it used are stored and shown in the call details. `axle_ai_guard_caller` overrides it.
@@ -159,6 +163,8 @@ On multisite, **Network Admin > Settings > AI Guard** has a **Network budget**: 
 
 | Hook | Arguments | When |
 | --- | --- | --- |
+| `axle_ai_guard_answer_reused` | `( int $id, int $saved_cost, array $call )` | A call was answered from a stored answer |
+| `axle_ai_guard_reuse_cleared` | none | Every stored answer was forgotten |
 | `axle_ai_guard_network_budget_saved` | `( array $budget, int $user_id )` | The network budget was saved |
 | `axle_ai_guard_network_budget_soft_reached` | `( string $limit, int $used, int $budget )` | The network passed the soft share of its monthly budget |
 | `axle_ai_guard_access_requested` | `( array $request )` | A blocked person asked for more AI |
@@ -268,6 +274,8 @@ wp axle-ai-guard resume [--plugin=<caller>] [--provider=<id>] [--from=<context>]
 wp axle-ai-guard switches [--format=<format>]
 wp axle-ai-guard budget list [--format=<format>]
 wp axle-ai-guard budget set <global|plugin:caller> [--daily-tokens=<n>] [--monthly-tokens=<n>] [--daily-cost=<amount>] [--monthly-cost=<amount>]
+wp axle-ai-guard reuse set <plugin> --minutes=<n>
+wp axle-ai-guard reuse clear
 wp axle-ai-guard network-budget [--monthly-cost=<amount>] [--monthly-tokens=<n>] [--share=<percent>]
 wp axle-ai-guard limit set <global|plugin:caller|plugins|users|ips> --per-minute=<n>
 wp axle-ai-guard rules list [--format=<format>]
