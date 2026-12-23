@@ -285,7 +285,12 @@ final class Command {
 				'path'       => $row['path'],
 			);
 		}
-		\WP_CLI\Utils\format_items( (string) ( $assoc['format'] ?? 'table' ), $items, array( 'id', 'started_at', 'status', 'rule', 'caller', 'context', 'provider', 'model', 'tokens', 'cost', 'http', 'path' ) );
+		$format = (string) ( $assoc['format'] ?? 'table' );
+		if ( 'ids' === $format ) {
+			// WP-CLI joins the items it is given, so it gets the IDs, not the rows.
+			$items = array_column( $items, 'id' );
+		}
+		\WP_CLI\Utils\format_items( $format, $items, array( 'id', 'started_at', 'status', 'rule', 'caller', 'context', 'provider', 'model', 'tokens', 'cost', 'http', 'path' ) );
 	}
 
 	/**
