@@ -4,7 +4,7 @@ Tags: ai, ai client, budget, privacy, kill switch
 Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -142,6 +142,10 @@ Yes, per site: each site has its own log, budgets and rules. Network Admin has a
 8. The request on the Overview screen, with Allow for today.
 
 == Changelog ==
+
+= 1.2.1 =
+* Fix: check the nonce before the capability on admin forms
+* Fix: print call IDs for calls --format=ids
 
 = 1.2.0 =
 * New: show answers reused and cost saved on the Overview
