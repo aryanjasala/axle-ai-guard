@@ -185,3 +185,15 @@
 	min-width: 0;
 	max-width: 100%;
 }
+
+.aag-replay .aag-filter {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	max-width: 100%;
+}
+
+.aag-replay select {
+	max-width: 100%;
+}

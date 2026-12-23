@@ -33,6 +33,7 @@ Since WordPress 7.0 any plugin can call an AI provider through the WordPress AI 
 
 ## Features
 
+- Test a rule before you turn it on: pick a detector and a mode and see how many of last week's calls it would have blocked or redacted, from which plugins, before you save. Budgets can be tested the same way against the day counters. One click switches the rule, one click switches it back
 - Visitor address you control: the per-visitor limit uses the connecting address, and reads a forwarded header only when your site names it (a constant or a filter), with an optional list of trusted proxies
 - Runaway protection: learns each plugin's normal calls per hour from the last 7 days. A plugin that makes ten times that, and at least 100 calls in an hour, is paused on its own (new installs) or flagged (existing installs), you get an alert, and one click resumes it, with or without raising its limit
 - Month-end forecast: at the pace of the last 7 days, the day each monthly budget runs out, for the site and each plugin, with one alert a month
@@ -97,7 +98,7 @@ Or open **Tools > AI Guard**.
 
 | Doc | What it covers |
 | --- | --- |
-| [Reference](docs/REFERENCE.md) | How a call is checked, runaway protection and forecast, try your rules, callers, data rules, budgets and costs, usage per user and role, hooks, JS hooks, abilities, REST, WP-CLI, data and limits |
+| [Reference](docs/REFERENCE.md) | How a call is checked, runaway protection and forecast, test a rule on recent calls, try your rules, callers, data rules, budgets and costs, usage per user and role, hooks, JS hooks, abilities, REST, WP-CLI, data and limits |
 | [Development](docs/DEVELOPMENT.md) | Local setup, commands and tests |
 | [Contributing](docs/CONTRIBUTING.md) | Pull requests, required checks and PR titles |
 | [Releasing](docs/RELEASING.md) | How merged pull requests become releases |

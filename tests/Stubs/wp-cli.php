@@ -34,6 +34,10 @@ namespace {
 				self::$lines[] = (string) $message;
 			}
 
+			public static function log( $message = '' ) {
+				self::$lines[] = (string) $message;
+			}
+
 			public static function success( $message ) {
 				self::$lines[] = 'Success: ' . $message;
 			}

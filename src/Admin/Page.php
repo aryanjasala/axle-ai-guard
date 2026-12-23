@@ -16,6 +16,7 @@ use AryanX\Axle\AiGuard\Guard;
 use AryanX\Axle\AiGuard\KillSwitch;
 use AryanX\Axle\AiGuard\Plugin;
 use AryanX\Axle\AiGuard\Policy;
+use AryanX\Axle\AiGuard\Replay;
 use AryanX\Axle\AiGuard\Usage;
 use AryanX\Axle\AiGuard\Prices;
 use AryanX\Axle\AiGuard\Reports;
@@ -171,7 +172,7 @@ final class Page implements Service {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_action( 'admin_notices', array( $this, 'notices' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( PLUGIN_FILE ), array( $this, 'action_links' ) );
-		foreach ( array( 'kill', 'budgets', 'callers', 'rules', 'prices', 'settings', 'runaway', 'steps', 'people_csv', 'requests' ) as $action ) {
+		foreach ( array( 'kill', 'budgets', 'callers', 'rules', 'prices', 'settings', 'runaway', 'steps', 'people_csv', 'requests', 'rule_mode' ) as $action ) {
 			add_action( 'admin_post_axle_ai_guard_' . $action, array( $this, 'handle_' . $action ) );
 		}
 	}
@@ -680,6 +681,9 @@ final class Page implements Service {
 			'budgets'              => __( 'Budgets and limits saved.', 'axle-ai-guard' ),
 			'callers'              => __( 'Caller updated.', 'axle-ai-guard' ),
 			'rules'                => __( 'Data rules saved.', 'axle-ai-guard' ),
+			'rule_mode'            => __( 'The rule has a new mode. The test card has a button to switch it back.', 'axle-ai-guard' ),
+			'rule_mode_undone'     => __( 'The rule is back to its earlier mode.', 'axle-ai-guard' ),
+			'rule_mode_same'       => __( 'Nothing changed.', 'axle-ai-guard' ),
 			'prices'               => __( 'Prices saved.', 'axle-ai-guard' ),
 			'prices_reset'         => __( 'Prices are back to the shipped table.', 'axle-ai-guard' ),
 			'prices_undone'        => __( 'The last price change was undone.', 'axle-ai-guard' ),
@@ -1518,7 +1522,95 @@ final class Page implements Service {
 		submit_button( __( 'Save budgets and limits', 'axle-ai-guard' ) );
 		echo '</form>';
 
+		$this->render_budget_replay();
 		$this->render_approvals();
+	}
+
+	/**
+	 * The "Test a budget against recent days" card, from the day counters.
+	 */
+	private function render_budget_replay(): void {
+		$result  = null;
+		$subject = 'global';
+		$limit   = 'daily_cost';
+		$amount  = '';
+		$days    = Replay::days();
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
+		if ( isset( $_POST['aag_budget_replay'] ) ) {
+			check_admin_referer( 'axle_ai_guard_budget_replay' );
+			$subject = isset( $_POST['subject'] ) ? sanitize_text_field( wp_unslash( $_POST['subject'] ) ) : 'global';
+			$limit   = isset( $_POST['limit'] ) ? sanitize_key( wp_unslash( $_POST['limit'] ) ) : 'daily_cost';
+			$amount  = isset( $_POST['amount'] ) ? sanitize_text_field( wp_unslash( $_POST['amount'] ) ) : '';
+			$days    = Replay::days( isset( $_POST['days'] ) ? absint( wp_unslash( $_POST['days'] ) ) : 0 );
+			// phpcs:enable
+			$micros = false !== strpos( $limit, 'cost' );
+			$result = $this->reports->replay()->budget( $subject, $limit, $micros ? Prices::to_micros( $amount ) : absint( $amount ), $days );
+		}
+
+		$limits = array(
+			'daily_cost'     => __( 'Money per day', 'axle-ai-guard' ),
+			'monthly_cost'   => __( 'Money per month', 'axle-ai-guard' ),
+			'daily_tokens'   => __( 'Tokens per day', 'axle-ai-guard' ),
+			'monthly_tokens' => __( 'Tokens per month', 'axle-ai-guard' ),
+		);
+
+		echo '<section class="axle-card aag-replay" id="aag-budget-replay" aria-labelledby="aag-budget-replay-title"><h2 class="axle-card__title" id="aag-budget-replay-title">' . esc_html__( 'Test a budget against recent days', 'axle-ai-guard' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'Type a limit to see on which of the last days it would have been used up, from the day counters. Nothing is saved.', 'axle-ai-guard' ) . '</p>';
+		echo '<form method="post" action="' . esc_url( self::url( 'budgets' ) . '#aag-budget-replay' ) . '">';
+		wp_nonce_field( 'axle_ai_guard_budget_replay' );
+		echo '<input type="hidden" name="aag_budget_replay" value="1">';
+		echo '<div class="axle-toolbar"><span class="aag-filter"><label for="aag-br-subject">' . esc_html__( 'For', 'axle-ai-guard' ) . '</label> <select id="aag-br-subject" name="subject"><option value="global"' . selected( 'global', $subject, false ) . '>' . esc_html__( 'Whole site', 'axle-ai-guard' ) . '</option>';
+		foreach ( array_keys( $this->settings->callers() ) as $name ) {
+			echo '<option value="' . esc_attr( 'plugin:' . $name ) . '"' . selected( 'plugin:' . $name, $subject, false ) . '>' . esc_html( (string) $name ) . '</option>';
+		}
+		echo '</select></span> <span class="aag-filter"><label for="aag-br-limit">' . esc_html__( 'Limit', 'axle-ai-guard' ) . '</label> <select id="aag-br-limit" name="limit">';
+		foreach ( $limits as $key => $label ) {
+			echo '<option value="' . esc_attr( $key ) . '"' . selected( $key, $limit, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select></span> <span class="aag-filter"><label for="aag-br-amount">' . esc_html__( 'Amount', 'axle-ai-guard' ) . '</label> <input type="text" id="aag-br-amount" name="amount" value="' . esc_attr( $amount ) . '" class="small-text" inputmode="decimal"></span> <span class="aag-filter"><label for="aag-br-days">' . esc_html__( 'Days back', 'axle-ai-guard' ) . '</label> <input type="number" id="aag-br-days" name="days" min="1" max="' . esc_attr( (string) Replay::MAX_DAYS ) . '" value="' . esc_attr( (string) $days ) . '" class="small-text"></span> <button type="submit" class="button button-primary">' . esc_html__( 'Test the limit', 'axle-ai-guard' ) . '</button></div>';
+		echo '</form>';
+
+		if ( is_array( $result ) ) {
+			echo '<div class="aag-test-result" role="status" aria-live="polite">';
+			$window = sprintf(
+				/* translators: %d: number of days. */
+				_n( '%d day', '%d days', $result['days'], 'axle-ai-guard' ),
+				$result['days']
+			);
+			if ( ! $result['days_seen'] ) {
+				echo '<p class="axle-muted">' . esc_html(
+					sprintf(
+						/* translators: %s: a window such as "7 days". */
+						__( 'There was no usage in the last %s to test against.', 'axle-ai-guard' ),
+						$window
+					)
+				) . '</p>';
+			} elseif ( ! $result['reached'] ) {
+				echo '<p><span class="axle-badge axle-badge--good">' . esc_html__( 'Never reached', 'axle-ai-guard' ) . '</span> <strong>' . esc_html(
+					sprintf(
+						/* translators: %s: a window such as "7 days". */
+						__( 'This limit would not have been used up in the last %s.', 'axle-ai-guard' ),
+						$window
+					)
+				) . '</strong></p>';
+			} else {
+				echo '<p><span class="axle-badge axle-badge--warning">' . esc_html__( 'Would have stopped calls', 'axle-ai-guard' ) . '</span> <strong>' . esc_html(
+					sprintf(
+						/* translators: 1: days it was used up, 2: days with usage, 3: a window such as "7 days". */
+						_n( 'This limit would have been used up on %1$s of %2$s days with usage in the last %3$s.', 'This limit would have been used up on %1$s of %2$s days with usage in the last %3$s.', count( $result['reached'] ), 'axle-ai-guard' ),
+						number_format_i18n( count( $result['reached'] ) ),
+						number_format_i18n( $result['days_seen'] ),
+						$window
+					)
+				) . '</strong></p><ul class="aag-findings">';
+				foreach ( $result['reached'] as $day ) {
+					echo '<li>' . esc_html( (string) $day ) . '</li>';
+				}
+				echo '</ul>';
+			}
+			echo '<p class="axle-muted">' . esc_html__( 'From the day counters: it shows the days, not which calls would have been stopped. Days follow the site time zone.', 'axle-ai-guard' ) . '</p></div>';
+		}
+		echo '</section>';
 	}
 
 	/**
@@ -1669,7 +1761,231 @@ final class Page implements Service {
 		submit_button( __( 'Save data rules', 'axle-ai-guard' ) );
 		echo '</form>';
 
+		$this->render_replay_box();
 		$this->render_test_box();
+	}
+
+	/**
+	 * The "Test a rule against recent calls" card: what a mode would have done to the last days.
+	 */
+	private function render_replay_box(): void {
+		$result = null;
+		$id     = '';
+		$mode   = 'block';
+		$days   = Replay::days();
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified on the next line.
+		if ( isset( $_POST['aag_replay'] ) ) {
+			check_admin_referer( 'axle_ai_guard_replay' );
+			$id   = isset( $_POST['detector'] ) ? sanitize_text_field( wp_unslash( $_POST['detector'] ) ) : '';
+			$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : 'block';
+			$days = Replay::days( isset( $_POST['days'] ) ? absint( wp_unslash( $_POST['days'] ) ) : 0 );
+			// phpcs:enable
+			$result = $this->reports->replay()->data_rule( $id, $mode, $days );
+		}
+
+		$labels = array(
+			'log'    => __( 'Log', 'axle-ai-guard' ),
+			'redact' => __( 'Redact', 'axle-ai-guard' ),
+			'block'  => __( 'Block', 'axle-ai-guard' ),
+		);
+
+		echo '<section class="axle-card aag-replay" id="aag-replay" aria-labelledby="aag-replay-title"><h2 class="axle-card__title" id="aag-replay-title">' . esc_html__( 'Test a rule against recent calls', 'axle-ai-guard' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'Pick a detector and a mode to see what it would have done to the calls of the last days, before you turn it on. It reads the call log only: nothing is changed and nothing is sent anywhere.', 'axle-ai-guard' ) . '</p>';
+
+		$undo = get_option( 'axle_ai_guard_rules_undo', array() );
+		if ( is_array( $undo ) && ! empty( $undo['id'] ) && ! empty( $undo['prev'] ) && (int) ( $undo['at'] ?? 0 ) > time() - WEEK_IN_SECONDS ) {
+			$all = $this->detectors->all();
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-replay-undo">';
+			self::form_fields( 'rule_mode' );
+			echo '<input type="hidden" name="do" value="undo">';
+			echo '<p>' . esc_html(
+				sprintf(
+					/* translators: 1: detector name, 2: new mode, 3: earlier mode. */
+					__( '%1$s was switched to %2$s from here. You can go back to %3$s.', 'axle-ai-guard' ),
+					isset( $all[ (string) $undo['id'] ] ) ? (string) $all[ (string) $undo['id'] ]['label'] : (string) $undo['id'],
+					(string) ( $labels[ (string) $undo['mode'] ] ?? $undo['mode'] ),
+					(string) ( $labels[ (string) $undo['prev'] ] ?? $undo['prev'] )
+				)
+			) . ' <button type="submit" class="button">' . esc_html(
+				sprintf(
+					/* translators: %s: earlier mode. */
+					__( 'Switch back to %s', 'axle-ai-guard' ),
+					strtolower( (string) ( $labels[ (string) $undo['prev'] ] ?? $undo['prev'] ) )
+				)
+			) . '</button></p></form>';
+		}
+
+		echo '<form method="post" action="' . esc_url( self::url( 'rules' ) . '#aag-replay' ) . '">';
+		wp_nonce_field( 'axle_ai_guard_replay' );
+		echo '<input type="hidden" name="aag_replay" value="1">';
+		echo '<div class="axle-toolbar"><span class="aag-filter"><label for="aag-replay-detector">' . esc_html__( 'Detector', 'axle-ai-guard' ) . '</label> <select id="aag-replay-detector" name="detector">';
+		foreach ( $this->detectors->all() as $key => $detector ) {
+			echo '<option value="' . esc_attr( (string) $key ) . '"' . selected( (string) $key, $id, false ) . '>' . esc_html( $detector['label'] ) . '</option>';
+		}
+		echo '</select></span> <span class="aag-filter"><label for="aag-replay-mode">' . esc_html__( 'Mode to test', 'axle-ai-guard' ) . '</label> <select id="aag-replay-mode" name="mode">';
+		foreach ( $labels as $value => $label ) {
+			echo '<option value="' . esc_attr( $value ) . '"' . selected( $value, $mode, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select></span> <span class="aag-filter"><label for="aag-replay-days">' . esc_html__( 'Days back', 'axle-ai-guard' ) . '</label> <input type="number" id="aag-replay-days" name="days" min="1" max="' . esc_attr( (string) Replay::MAX_DAYS ) . '" value="' . esc_attr( (string) $days ) . '" class="small-text"></span> <button type="submit" class="button button-primary">' . esc_html__( 'Test the rule', 'axle-ai-guard' ) . '</button></div>';
+		echo '</form>';
+
+		if ( is_array( $result ) ) {
+			$this->render_replay_result( $result, $labels );
+		}
+		echo '</section>';
+	}
+
+	/**
+	 * The answer of a rule replay.
+	 *
+	 * @param array                $result From Replay::data_rule().
+	 * @param array<string,string> $labels Mode labels.
+	 */
+	private function render_replay_result( array $result, array $labels ): void {
+		echo '<div class="aag-test-result" role="status" aria-live="polite">';
+		$verb = array(
+			'block'  => __( 'blocked', 'axle-ai-guard' ),
+			'redact' => __( 'redacted', 'axle-ai-guard' ),
+			'log'    => __( 'logged', 'axle-ai-guard' ),
+		);
+		/* translators: %d: number of days. */
+		$window = sprintf( _n( '%d day', '%d days', $result['days'], 'axle-ai-guard' ), $result['days'] );
+		if ( ! $result['scanned'] ) {
+			echo '<p class="axle-muted">' . esc_html(
+				sprintf(
+					/* translators: %s: a window such as "7 days". */
+					__( 'No call in the last %s has a record of what it carried, so this rule cannot be tested yet.', 'axle-ai-guard' ),
+					$window
+				)
+			) . '</p></div>';
+			return;
+		}
+
+		/* translators: 1: outcome such as blocked, 2: calls changed, 3: calls scanned, 4: a window such as 7 days, 5: number of plugins. */
+		$line = _n( 'This rule would have %1$s %2$s of %3$s calls in the last %4$s, from %5$s plugin.', 'This rule would have %1$s %2$s of %3$s calls in the last %4$s, from %5$s plugins.', count( $result['callers'] ), 'axle-ai-guard' );
+		echo '<p><span class="axle-badge axle-badge--' . ( $result['would_change'] ? ( 'block' === $result['mode'] ? 'error' : 'info' ) : 'good' ) . '">' . esc_html( (string) $labels[ $result['mode'] ] ) . '</span> <strong>' . esc_html(
+			sprintf(
+				$line,
+				(string) $verb[ $result['mode'] ],
+				number_format_i18n( $result['would_change'] ),
+				number_format_i18n( $result['scanned'] ),
+				$window,
+				number_format_i18n( count( $result['callers'] ) )
+			)
+		) . '</strong></p>';
+
+		if ( $result['already_there'] ) {
+			echo '<p class="axle-muted">' . esc_html(
+				sprintf(
+					/* translators: %s: number of calls. */
+					_n( '%s more call was already blocked by this rule.', '%s more calls were already blocked by this rule.', $result['already_there'], 'axle-ai-guard' ),
+					number_format_i18n( $result['already_there'] )
+				)
+			) . '</p>';
+		}
+
+		if ( $result['callers'] ) {
+			echo '<div class="axle-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Plugins the rule would have changed', 'axle-ai-guard' ) . '"><table class="widefat striped aag-table"><thead><tr><th scope="col">' . esc_html__( 'Plugin', 'axle-ai-guard' ) . '</th><th scope="col">' . esc_html__( 'Calls it would have changed', 'axle-ai-guard' ) . '</th></tr></thead><tbody>';
+			foreach ( $result['callers'] as $caller => $count ) {
+				echo '<tr><th scope="row">' . esc_html( (string) $caller ) . '</th><td>' . esc_html( number_format_i18n( (int) $count ) ) . '</td></tr>';
+			}
+			echo '</tbody></table></div>';
+		}
+
+		if ( $result['sample'] ) {
+			echo '<h3>' . esc_html__( 'The latest of them', 'axle-ai-guard' ) . '</h3><ul class="aag-findings">';
+			foreach ( $result['sample'] as $item ) {
+				echo '<li><a href="' . esc_url( self::url( 'calls', array( 'caller' => $item['caller'] ) ) ) . '">' . esc_html( (string) $item['caller'] ) . '</a>: ' . wp_kses_post( self::when( (string) $item['when'] ) ) . '</li>';
+			}
+			echo '</ul>';
+		}
+
+		echo '<h3>' . esc_html__( 'What this cannot tell you', 'axle-ai-guard' ) . '</h3><ul class="aag-findings">';
+		echo '<li>' . esc_html__( 'The log keeps which rules found something, never the text. A rule can only be tested on calls made while it was on (log, redact or block). Calls made while it was off count as not matching.', 'axle-ai-guard' ) . '</li>';
+		if ( 'off' === $result['current_mode'] ) {
+			echo '<li>' . esc_html__( 'This detector is off now, so recent calls may carry data it never looked for. Turn it on in log mode first and test again after a few days.', 'axle-ai-guard' ) . '</li>';
+		}
+		if ( $result['not_scanned'] ) {
+			echo '<li>' . esc_html(
+				sprintf(
+					/* translators: %s: number of calls. */
+					_n( '%s call has no record of what it carried (blocked before the scan, too large to scan, or made by an older version).', '%s calls have no record of what they carried (blocked before the scan, too large to scan, or made by an older version).', $result['not_scanned'], 'axle-ai-guard' ),
+					number_format_i18n( $result['not_scanned'] )
+				)
+			) . '</li>';
+		}
+		if ( $result['truncated'] ) {
+			echo '<li>' . esc_html__( 'The window has more calls than a test reads, so the oldest are left out.', 'axle-ai-guard' ) . '</li>';
+		}
+		echo '</ul>';
+
+		if ( $result['current_mode'] !== $result['mode'] ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-replay-apply">';
+			self::form_fields( 'rule_mode' );
+			echo '<input type="hidden" name="do" value="apply"><input type="hidden" name="detector" value="' . esc_attr( (string) $result['detector'] ) . '"><input type="hidden" name="mode" value="' . esc_attr( (string) $result['mode'] ) . '">';
+			echo '<p><button type="submit" class="button">' . esc_html(
+				sprintf(
+					/* translators: 1: detector name, 2: mode. */
+					__( 'Switch %1$s to %2$s', 'axle-ai-guard' ),
+					(string) $result['label'],
+					strtolower( (string) $labels[ $result['mode'] ] )
+				)
+			) . '</button> <span class="axle-muted">' . esc_html__( 'You can switch back right here.', 'axle-ai-guard' ) . '</span></p></form>';
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Handles switching one detector to a tested mode, and switching it back.
+	 */
+	public function handle_rule_mode(): void {
+		self::verify( 'rule_mode' );
+		$do  = sanitize_key( (string) self::posted( 'do' ) );
+		$all = $this->detectors->all();
+
+		if ( 'undo' === $do ) {
+			$undo = get_option( 'axle_ai_guard_rules_undo', array() );
+			if ( is_array( $undo ) && isset( $all[ (string) ( $undo['id'] ?? '' ) ] ) && in_array( $undo['prev'] ?? '', Detectors::MODES, true ) ) {
+				$this->detectors->save( array( (string) $undo['id'] => (string) $undo['prev'] ) );
+
+				/**
+				 * Fires when a data rule changes mode from the test screen, or is switched back.
+				 *
+				 * @param string $detector Detector id.
+				 * @param string $mode     The new mode.
+				 * @param string $previous The mode before.
+				 * @param int    $user_id  Who did it.
+				 */
+				do_action( 'axle_ai_guard_rule_mode_changed', (string) $undo['id'], (string) $undo['prev'], (string) $undo['mode'], get_current_user_id() );
+			}
+			delete_option( 'axle_ai_guard_rules_undo' );
+			self::back( 'rules', 'rule_mode_undone' );
+		}
+
+		$id   = sanitize_text_field( (string) self::posted( 'detector' ) );
+		$mode = sanitize_key( (string) self::posted( 'mode' ) );
+		if ( ! isset( $all[ $id ] ) || ! in_array( $mode, array( 'log', 'redact', 'block' ), true ) ) {
+			self::back( 'rules', 'rule_mode_same' );
+		}
+
+		$previous = $this->detectors->mode( $id );
+		if ( $previous !== $mode ) {
+			$this->detectors->save( array( $id => $mode ) );
+			update_option(
+				'axle_ai_guard_rules_undo',
+				array(
+					'id'   => $id,
+					'prev' => $previous,
+					'mode' => $mode,
+					'at'   => time(),
+				),
+				false
+			);
+			// This action is documented in src/Admin/Page.php.
+			do_action( 'axle_ai_guard_rule_mode_changed', $id, $mode, $previous, get_current_user_id() );
+		}
+
+		self::back( 'rules', 'rule_mode' );
 	}
 
 	/**

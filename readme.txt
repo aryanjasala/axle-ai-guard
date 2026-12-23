@@ -23,6 +23,7 @@ Part of Axle by AryanX, a family of plugins for running WordPress sites safely.
 * Detectors for emails of registered users, any email address, phone numbers, IP addresses, payment card numbers (with the Luhn check), password hashes, WordPress salts and keys, connector API keys and other secret options, plus your own strings and regular expressions.
 * Each detector is off, log, redact or block. By default user emails are redacted, and password hashes, salts and API keys are blocked. The rest are logged.
 * Redact replaces the value with a placeholder in the request body before it leaves the site, for OpenAI, Anthropic and Google request formats. No map back to the original value is kept.
+* Test a rule against recent calls: pick a detector and a mode and see how many of the last days' calls it would have blocked or redacted, and from which plugins, before you switch it on. One click switches the rule and one click switches it back. Budgets can be tested the same way.
 * Try your rules: paste text, pick a plugin and a context, and see every match marked and labelled, the outcome (sent as it is, sent redacted, blocked) and the rule that decided. The text is never stored and never sent anywhere.
 
 **Budgets and limits:**

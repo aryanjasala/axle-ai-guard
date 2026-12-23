@@ -247,6 +247,19 @@ class Aag_Fake_Wpdb {
 			}
 			return $rows;
 		}
+		if ( 0 === strpos( $sql, 'SELECT id, started_at, caller_slug, status, block_rule, profile FROM' ) ) {
+			list( , $since, $after, $limit ) = $query['args'];
+			$rows = array();
+			foreach ( $this->calls as $row ) {
+				if ( $row['id'] > $after && $row['started_at'] >= $since ) {
+					$rows[] = $row;
+				}
+			}
+			usort( $rows, static function ( $a, $b ) {
+				return $a['id'] <=> $b['id'];
+			} );
+			return array_slice( $rows, 0, $limit );
+		}
 		$this->queries[] = $query;
 		return $this->next_results;
 	}
