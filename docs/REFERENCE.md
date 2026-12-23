@@ -104,6 +104,7 @@ On multisite, **Network Admin > Settings > AI Guard** has a **Network budget**: 
 | `axle_ai_guard_period_timezone` | `( DateTimeZone|string $zone )` | The time zone of the daily and monthly counters and Allow for today. Default the site time zone. Return `UTC` for the old behaviour |
 | `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is hashed for the per-visitor limit and anonymised for the log. Empty skips the limit |
 | `axle_ai_guard_network_sites_per_page` | `( int $per_page )` | Sites per page in the Network Admin usage table. Default 50, 10 to 200 |
+| `axle_ai_guard_staged_call_seconds` | `( float $seconds )` | How long a call staged by the prevent filter stays valid for the before event that follows. Default 5 |
 | `axle_ai_guard_reserve_estimate` | `( bool $reserve, array $call )` | Whether a running call holds its estimated size against the budgets. Default true |
 | `axle_ai_guard_ip_header` | `( string $header )` | `$_SERVER` key of the header that carries the real client address. Default the `AXLE_AI_GUARD_IP_HEADER` constant, else none |
 | `axle_ai_guard_trusted_proxies` | `( string[] $proxies )` | Addresses or CIDR ranges allowed to set that header. Default the `AXLE_AI_GUARD_TRUSTED_PROXIES` constant |
