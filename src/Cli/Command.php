@@ -699,13 +699,14 @@ final class Command {
 	 *
 	 * ## OPTIONS
 	 *
-	 * <kind>
-	 * : rule or budget.
+	 * [<kind>]
+	 * : rule, budget or direct. direct shows which direct calls your limits would have stopped,
+	 *   before you apply them.
 	 *
-	 * <target>
+	 * [<target>]
 	 * : For rule, a detector id from "rules list". For budget, global or plugin:<caller>.
 	 *
-	 * <value>
+	 * [<value>]
 	 * : For rule, the mode to test: log, redact or block. For budget, the limit to test: daily_tokens, monthly_tokens, daily_cost or monthly_cost.
 	 *
 	 * [<amount>]
@@ -722,6 +723,7 @@ final class Command {
 	 *
 	 * ## EXAMPLES
 	 *
+	 *     wp axle-ai-guard replay direct
 	 *     wp axle-ai-guard replay rule email block
 	 *     wp axle-ai-guard replay rule user_email block --days=14 --format=json
 	 *     wp axle-ai-guard replay budget plugin:seo-writer daily_cost 2.50
@@ -734,6 +736,28 @@ final class Command {
 		$kind   = (string) ( $args[0] ?? '' );
 		$days   = isset( $assoc['days'] ) ? absint( $assoc['days'] ) : 0;
 		$format = (string) ( $assoc['format'] ?? 'table' );
+
+		if ( 'direct' === $kind ) {
+			$result = $replay->direct( $days );
+			if ( 'table' !== $format ) {
+				WP_CLI::line( (string) wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+				return;
+			}
+			/* translators: 1: calls stopped, 2: direct calls, 3: days. */
+			WP_CLI::log( sprintf( __( 'Your limits would have stopped %1$d of %2$d direct calls in the last %3$d days.', 'axle-ai-guard' ), $result['would_block'], $result['total'], $result['days'] ) );
+			$rows = array();
+			foreach ( $result['callers'] as $caller => $count ) {
+				$rows[] = array(
+					'plugin' => $caller,
+					'calls'  => $count,
+				);
+			}
+			if ( $rows ) {
+				\WP_CLI\Utils\format_items( 'table', $rows, array( 'plugin', 'calls' ) );
+			}
+			WP_CLI::log( __( 'Data rules are not part of this: the text of direct calls was never scanned.', 'axle-ai-guard' ) );
+			return;
+		}
 
 		if ( 'rule' === $kind ) {
 			$result = $replay->data_rule( sanitize_text_field( (string) ( $args[1] ?? '' ) ), strtolower( (string) ( $args[2] ?? '' ) ), $days );
@@ -787,7 +811,7 @@ final class Command {
 			return;
 		}
 
-		WP_CLI::error( __( 'The first argument is rule or budget.', 'axle-ai-guard' ) );
+		WP_CLI::error( __( 'The first argument is rule, budget or direct.', 'axle-ai-guard' ) );
 	}
 
 	/**
@@ -1075,7 +1099,7 @@ final class Command {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp axle-ai-guard settings set direct_monitoring 1
+	 *     wp axle-ai-guard settings set direct_monitoring enforce
 	 *     wp axle-ai-guard settings set new_caller deny
 	 *
 	 * @param array $args  Positional arguments.
@@ -1086,6 +1110,10 @@ final class Command {
 			$key = (string) ( $args[1] ?? '' );
 			if ( ! array_key_exists( $key, Settings::defaults() ) ) {
 				WP_CLI::error( __( 'Unknown setting. Run "wp axle-ai-guard settings" for the list.', 'axle-ai-guard' ) );
+				return;
+			}
+			if ( 'direct_monitoring' === $key && ! in_array( (string) ( $args[2] ?? '' ), array_merge( Settings::DIRECT_MODES, array( '0', '1' ) ), true ) ) {
+				WP_CLI::error( __( 'Direct calls take off, watch or enforce.', 'axle-ai-guard' ) );
 				return;
 			}
 			$saved = $this->settings->save( array( $key => (string) ( $args[2] ?? '' ) ) );
