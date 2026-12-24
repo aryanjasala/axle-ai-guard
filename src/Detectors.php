@@ -19,6 +19,26 @@ final class Detectors {
 	public const OPTION = 'axle_ai_guard_rules';
 	public const MODES  = array( 'off', 'log', 'redact', 'block' );
 
+	/**
+	 * Set when a custom pattern could not be run on a text.
+	 *
+	 * @var bool
+	 */
+	private static bool $failed = false;
+
+	/**
+	 * Whether a custom pattern could not be run since this was last asked, so a caller that
+	 * must not miss a match can tell. Ask once before the runs that matter, and once after.
+	 *
+	 * @return bool
+	 */
+	public static function failed(): bool {
+		$failed       = self::$failed;
+		self::$failed = false;
+
+		return $failed;
+	}
+
 	private const SALTS = array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' );
 
 	/**
@@ -600,7 +620,12 @@ final class Detectors {
 		return static function ( string $text ) use ( $rule ): array {
 			if ( 'regex' === $rule['type'] ) {
 				// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Patterns were checked when saved; a catastrophic one must not print a warning.
-				return @preg_match_all( $rule['pattern'], $text, $matches ) ? array_values( array_unique( array_map( 'strval', $matches[0] ) ) ) : array();
+				$count = @preg_match_all( $rule['pattern'], $text, $matches );
+				if ( false === $count ) {
+					self::$failed = true;
+				}
+
+				return $count ? array_values( array_unique( array_map( 'strval', $matches[0] ) ) ) : array();
 			}
 
 			$found  = array();

@@ -64,6 +64,13 @@
       "cleanup": [{ "js": "seed.js", "call": "unseed" }]
     },
     {
+      "name": "Overview, what limits would stop among direct calls",
+      "setup": [{ "js": "seed.js", "call": "installFixtures" }, { "js": "seed.js", "call": "reset" }, ["axle-ai-guard", "settings", "set", "direct_monitoring", "watch"], { "js": "seed.js", "call": "direct" }],
+      "url": "/wp-admin/tools.php?page=axle-ai-guard&direct=preview",
+      "steps": [{ "waitFor": ".aag-direct .aag-test-result" }],
+      "cleanup": [{ "js": "seed.js", "call": "unseed" }]
+    },
+    {
       "name": "Users and roles",
       "setup": [{ "js": "seed.js", "call": "seedPeople" }],
       "url": "/wp-admin/tools.php?page=axle-ai-guard&tab=people",

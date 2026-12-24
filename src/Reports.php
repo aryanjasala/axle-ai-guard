@@ -288,7 +288,7 @@ final class Reports {
 	 * @return Replay
 	 */
 	public function replay(): Replay {
-		return new Replay( $this->calls, $this->usage, $this->detectors );
+		return new Replay( $this->calls, $this->usage, $this->detectors, $this->policy, $this->settings );
 	}
 
 	/**

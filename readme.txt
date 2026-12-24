@@ -79,7 +79,8 @@ The checks that need no model (kill switches, approvals, contexts, roles, used-u
 * Redaction works for providers that send through the AI Client's HTTP transport. A provider with its own transport can be blocked but not redacted; Site Health tells you when it sees one.
 * Files sent with a prompt (images, PDFs, audio) are not scanned. You can block calls with files per plugin.
 * Budgets are checked before a call. A call that is already running can go past a hard limit by its own size.
-* Calls that skip the AI Client and use the WordPress HTTP API can be watched with direct-call monitoring (off by default). Calls made with cURL or Guzzle directly cannot be seen.
+* Plugins with their own keys often skip the AI Client and use the WordPress HTTP API. Those direct calls can be watched and counted, or held to your budgets, rate limits, model lists and data rules. New installs start by watching; an update keeps your setting. Calls made with cURL or Guzzle directly, and providers that are not on the list of known hosts, cannot be seen.
+* Data rules on a direct call rewrite a JSON body. When a redact rule matches and the body cannot be rewritten, the call is blocked instead of sent.
 * If the guard itself fails, calls go through and an admin notice says so. The `axle_ai_guard_fail_closed` filter blocks instead.
 
 = WP-CLI =
@@ -104,7 +105,7 @@ The plugin itself sends nothing anywhere, with one exception: if you enter an al
 
 = Does it work with every AI plugin? =
 
-With every plugin that uses the WordPress AI Client, which is what WordPress 7.0 provides. Plugins with their own HTTP code to a provider can be logged and switched off with direct-call monitoring, but not budgeted per token as precisely, and not redacted.
+With every plugin that uses the WordPress AI Client, which is what WordPress 7.0 provides. Plugins with their own HTTP code to a provider are covered too when they use the WordPress HTTP API: the Overview lists them, shows what your limits would have stopped in the last 7 days, and applies them with one button. Plugins that use cURL or Guzzle directly cannot be seen.
 
 = How exact are the costs? =
 

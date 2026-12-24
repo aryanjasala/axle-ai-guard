@@ -13,9 +13,31 @@ The WordPress AI Client gives a plugin two places to act on a call, and neither 
 
 Direct SDK use (`WordPress\AiClient\AiClient::prompt()`) skips step 2; step 3 then runs its checks too. WordPress 7.2 embeddings go through the same steps through `wp_ai_client_prevent_embedding` and the embedding events, logged with path `embedding`.
 
-**Direct calls** (off by default): `pre_http_request` and `http_api_debug` watch requests to known provider hosts that did not come through the transport. They are logged with path `direct`, tokens read from the `usage` (OpenAI, Anthropic) or `usageMetadata` (Google) block of the response, or estimated from the size, and stopped by kill switches and caller approval with `WP_Error( 'axle_ai_guard_blocked' )`.
+**Direct calls**, the ones that skip the AI Client, have their own section below.
 
 **Failing open.** If the guard's tables are missing or a check throws, the call goes through and a notice says the guard is degraded. `axle_ai_guard_fail_closed` blocks instead.
+
+## Direct calls
+
+A request sent with the WordPress HTTP API to a known provider host, not through the AI Client transport. The **Direct calls** setting (`direct_monitoring`) has three values:
+
+| Value | What happens |
+| --- | --- |
+| `off` | The request is left alone |
+| `watch` | Logged with path `direct` and counted. Only the kill switches and caller approval stop it |
+| `enforce` | The same checks in the same order as an AI Client call: kill switch, caller approval, contexts and roles, used-up budgets, rate limits, model list, estimate against the budgets, data rules, budget reservation |
+
+New installs start at `watch`. An update keeps what you had, and the old "on" becomes `watch`. The Overview has **Apply my limits to them too**, which first shows what the last 7 days would have stopped. `wp axle-ai-guard replay direct` prints the same. It covers caller approval, contexts, model lists, budgets and rate limits. Data rules cannot be replayed, because the text of a watched call is never scanned.
+
+Known hosts: `api.openai.com`, `api.anthropic.com`, `generativelanguage.googleapis.com`, `api.mistral.ai`, `api.groq.com`, `api.deepseek.com`, `api.x.ai`, `openrouter.ai/api`, `*.openai.azure.com`, the hosts connectors expose and whatever `axle_ai_guard_provider_hosts` adds.
+
+A blocked request returns `WP_Error( 'axle_ai_guard_blocked' )` with `status` 503 and the `rule` in its data, and nothing is sent.
+
+**Estimate.** Characters of the text in the body / 4, plus the output limit (`max_tokens`, `max_completion_tokens`, `max_output_tokens` or `generationConfig.maxOutputTokens`, times `n` or `candidateCount`). It is held against the budgets while the request runs and replaced by the real size from the answer. An answer with no token counts is estimated and marked so. Images, audio and video with no token counts are counted as calls only.
+
+**Redaction** happens in `http_request_args`, so only a JSON string body can be rewritten. After the rewrite every string in the body is checked again. The request is blocked, not sent, when a redact rule still matches (a field no rewriter knows, tool call arguments, a form or multipart body, an uploaded text file) or when the body cannot be read while a rule could apply (compressed or binary bytes, JSON lines).
+
+Not counted: requests that only read (a GET with no body, such as the list of models), and requests another plugin answers itself from `pre_http_request`.
 
 ## Runaway protection and forecast
 
@@ -116,7 +138,9 @@ On multisite, **Network Admin > Settings > AI Guard** has a **Network budget**: 
 | `axle_ai_guard_secret_option_names` | `( string[] $names )` | Options whose values must never be sent |
 | `axle_ai_guard_redact_placeholder` | `( string $placeholder, string $detector )` | Default `[redacted:<detector>]` |
 | `axle_ai_guard_provider_body_rewriters` | `( array $rewriters )` | Callables `( array $body, callable $redact ): ?array`, one per body format |
-| `axle_ai_guard_provider_hosts` | `( array $hosts )` | Provider id keyed by host, or host and path prefix, for direct-call monitoring |
+| `axle_ai_guard_provider_hosts` | `( array $hosts )` | Provider id keyed by host, or host and path prefix, for direct calls. A host that starts with `*.` matches every subdomain |
+| `axle_ai_guard_direct_mode` | `( string $mode, array $call )` | off, watch or enforce for one direct call. Default the Direct calls setting |
+| `axle_ai_guard_direct_estimate` | `( int $tokens, mixed $body, string $provider )` | Estimated tokens of a direct call, held against the budgets while it runs |
 | `axle_ai_guard_period_timezone` | `( DateTimeZone|string $zone )` | The time zone of the daily and monthly counters and Allow for today. Default the site time zone. Return `UTC` for the old behaviour |
 | `axle_ai_guard_visitor_ip` | `( string $ip, string $context )` | The visitor's address before it is hashed for the per-visitor limit and anonymised for the log. Empty skips the limit |
 | `axle_ai_guard_network_sites_per_page` | `( int $per_page )` | Sites per page in the Network Admin usage table. Default 50, 10 to 200 |
@@ -176,6 +200,8 @@ On multisite, **Network Admin > Settings > AI Guard** has a **Network budget**: 
 | `axle_ai_guard_call_failed` | `( int $id, string $code, array $call )` | The provider answered with an error, the request failed, or the call never finished |
 | `axle_ai_guard_call_blocked` | `( string $rule, array $caller, array $row )` | A call was blocked |
 | `axle_ai_guard_data_redacted` | `( string $detector, int $count, int $id )` | Values were replaced in a request |
+| `axle_ai_guard_direct_redacted` | `( array $call, array $counts )` | A direct call is about to go out with values replaced |
+| `axle_ai_guard_direct_blocked` | `( array $call, array $block )` | A direct call was blocked before anything was sent |
 | `axle_ai_guard_budget_soft_reached` | `( string $subject, string $limit, int $used, int $budget )` | Usage passed the soft share |
 | `axle_ai_guard_budget_hard_reached` | `( string $subject, string $limit, int $used, int $budget )` | Usage reached a limit |
 | `axle_ai_guard_rate_limited` | `( string $subject, int $limit, array $call )` | A call went over a rate limit |
@@ -282,6 +308,7 @@ wp axle-ai-guard rules set <detector> <off|log|redact|block>
 wp axle-ai-guard rules test <text|-> [--plugin=<caller>] [--from=<context>]
 wp axle-ai-guard replay rule <detector> <log|redact|block> [--days=<n>] [--format=<format>]
 wp axle-ai-guard replay budget <global|plugin:caller> <daily_tokens|monthly_tokens|daily_cost|monthly_cost> <amount> [--days=<n>] [--format=<format>]
+wp axle-ai-guard replay direct [--days=<n>] [--format=<format>]
 wp axle-ai-guard runaway [status|resume <caller>|dismiss <caller>] [--raise-limit] [--format=<format>]
 wp axle-ai-guard prices list [--format=<format>]
 wp axle-ai-guard prices set <provider/model> --input=<price> --output=<price> [--thought=<price>]
@@ -339,5 +366,7 @@ User IDs and anonymised visitor IP addresses are personal data (the per-visitor 
 - Streaming is not covered (the AI Client does not stream in 7.1).
 - On multisite, site budgets are per site; the network has a kill switch, one monthly budget with an optional share per site, and a summary.
 - Prices are a local table, not a live feed.
-- Direct call monitoring watches the provider hosts the plugin knows and the hosts that connectors expose in their own data. A connector that does not expose a host is not watched.
+- Calls made with cURL or Guzzle directly cannot be seen, and neither can providers that are not on the host list.
+- A request another plugin sends itself after answering `pre_http_request` is not counted.
+- Direct calls watches the provider hosts the plugin knows and the hosts that connectors expose in their own data. A connector that does not expose a host is not watched.
 - Runaway protection is per site. It checks every 10th call, so a runaway is caught within 10 calls of the threshold.

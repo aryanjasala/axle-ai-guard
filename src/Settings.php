@@ -26,6 +26,12 @@ final class Settings {
 	public const RUNAWAY_MODES = array( 'off', 'alert', 'pause' );
 
 	/**
+	 * What happens to calls that skip the AI Client: not watched, watched (kill switches and
+	 * caller approval only), or held to every rule.
+	 */
+	public const DIRECT_MODES = array( 'off', 'watch', 'enforce' );
+
+	/**
 	 * Default settings.
 	 *
 	 * @return array<string, mixed>
@@ -47,7 +53,7 @@ final class Settings {
 			'alert_email'       => true,
 			'alert_recipients'  => '',
 			'webhook_url'       => '',
-			'direct_monitoring' => false,
+			'direct_monitoring' => 'off',
 			'autotrip_budget'   => false,
 			'autotrip_errors'   => 0,
 			'runaway_mode'      => 'alert',
@@ -114,6 +120,7 @@ final class Settings {
 			}
 		}
 
+		$clean['direct_monitoring'] = self::direct_mode( $values['direct_monitoring'] ?? 'off' );
 		if ( ! in_array( $clean['new_caller'], self::NEW_CALLER_MODES, true ) ) {
 			$clean['new_caller'] = $defaults['new_caller'];
 		}
@@ -132,6 +139,21 @@ final class Settings {
 		$clean['alert_recipients']  = implode( ', ', self::emails( $clean['alert_recipients'] ) );
 
 		return $clean;
+	}
+
+	/**
+	 * The direct-call mode of a stored or submitted value. Up to 1.2 the setting was on or off,
+	 * and on did what watch does now. Anything unknown is off, so nothing starts blocking.
+	 *
+	 * @param mixed $value Value.
+	 * @return string off, watch or enforce.
+	 */
+	public static function direct_mode( $value ): string {
+		if ( in_array( $value, array( true, 1, '1', 'on', 'yes', 'true' ), true ) ) {
+			return 'watch';
+		}
+
+		return in_array( $value, self::DIRECT_MODES, true ) ? (string) $value : 'off';
 	}
 
 	/**
