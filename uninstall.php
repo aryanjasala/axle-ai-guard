@@ -58,3 +58,9 @@ if ( is_multisite() ) {
 } else {
 	axle_ai_guard_uninstall_site();
 }
+
+// Tables of sites deleted while the plugin was not loaded.
+if ( is_multisite() ) {
+	require_once __DIR__ . '/src/SiteTables.php';
+	\AryanX\Axle\AiGuard\SiteTables::drop_orphaned();
+}
