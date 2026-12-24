@@ -108,8 +108,9 @@ async function supported( caller ) {
 }
 
 /** Calls the direct caller, which skips the AI Client. */
-async function direct() {
-	return ( await request( `${ BASE_URL }/wp-json/caller-direct/v1/run` ) ).json();
+async function direct( params = {} ) {
+	const query = new URLSearchParams( params ).toString();
+	return ( await request( `${ BASE_URL }/wp-json/caller-direct/v1/run${ query ? `?${ query }` : '' }` ) ).json();
 }
 
 /** A site with some history: calls from three plugins, a redaction, blocks, an error and a budget. */

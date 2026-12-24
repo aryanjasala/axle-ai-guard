@@ -17,29 +17,36 @@ add_action(
 			array(
 				'methods'             => 'GET,POST',
 				'permission_callback' => '__return_true',
-				'callback'            => static function () {
-					$ai    = wp_remote_post(
-						'http://localhost/wp-json/aag-fixture/v1/chat/completions',
-						array(
-							'headers' => array( 'Content-Type' => 'application/json' ),
-							'body'    => wp_json_encode(
-								array(
-									'model'    => 'fixture-direct',
-									'messages' => array(
-										array(
-											'role'    => 'user',
-											'content' => 'Hello from a direct call',
-										),
-									),
-								)
+				'callback'            => static function ( WP_REST_Request $request ) {
+					$prompt = (string) ( $request['prompt'] ? $request['prompt'] : 'Hello from a direct call' );
+					$body   = array(
+						'model'    => 'fixture-direct',
+						'messages' => array(
+							array(
+								'role'    => 'user',
+								'content' => $prompt,
 							),
-						)
+						),
+					);
+					if ( $request['max_tokens'] ) {
+						$body['max_tokens'] = (int) $request['max_tokens'];
+					}
+					// form: a body no rewriter can change. Anything else is JSON.
+					$ai = wp_remote_post(
+						'http://localhost/wp-json/aag-fixture/v1/chat/completions',
+						'form' === $request['shape']
+							? array( 'body' => array( 'prompt' => $prompt ) )
+							: array(
+								'headers' => array( 'Content-Type' => 'application/json' ),
+								'body'    => wp_json_encode( $body ),
+							)
 					);
 					$other = wp_remote_get( 'http://localhost/wp-json/' );
 
 					return array(
 						'ai'    => is_wp_error( $ai ) ? $ai->get_error_code() : wp_remote_retrieve_response_code( $ai ),
 						'other' => is_wp_error( $other ) ? $other->get_error_code() : wp_remote_retrieve_response_code( $other ),
+						'rule'  => is_wp_error( $ai ) && is_array( $ai->get_error_data() ) ? (string) ( $ai->get_error_data()['rule'] ?? '' ) : '',
 					);
 				},
 			)
