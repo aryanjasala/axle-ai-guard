@@ -250,7 +250,21 @@ class Aag_Fake_Wpdb {
 			}
 			return $rows;
 		}
-		if ( 0 === strpos( $sql, 'SELECT id, started_at, caller_slug, status, block_rule, profile FROM' ) ) {
+		if ( 0 === strpos( $sql, 'SELECT caller_slug, COUNT(*) AS calls FROM %i WHERE path' ) ) {
+			$counts = array();
+			foreach ( $this->calls as $row ) {
+				if ( 'direct' === $row['path'] && $row['started_at'] >= $query['args'][1] ) {
+					$counts[ $row['caller_slug'] ] = ( $counts[ $row['caller_slug'] ] ?? 0 ) + 1;
+				}
+			}
+			arsort( $counts );
+			$rows = array();
+			foreach ( $counts as $slug => $calls ) {
+				$rows[] = array( 'caller_slug' => $slug, 'calls' => $calls );
+			}
+			return $rows;
+		}
+		if ( 0 === strpos( $sql, 'SELECT id, started_at, caller_slug, status, block_rule, profile' ) ) {
 			list( , $since, $after, $limit ) = $query['args'];
 			$rows = array();
 			foreach ( $this->calls as $row ) {

@@ -44,16 +44,34 @@ final class Replay {
 	private Detectors $detectors;
 
 	/**
+	 * Policy, for the direct call preview.
+	 *
+	 * @var Policy
+	 */
+	private Policy $policy;
+
+	/**
+	 * Settings, for the direct call preview.
+	 *
+	 * @var Settings
+	 */
+	private Settings $settings;
+
+	/**
 	 * Sets up the replay.
 	 *
 	 * @param Calls     $calls     The call log.
 	 * @param Usage     $usage     Usage counters.
 	 * @param Detectors $detectors Data rules.
+	 * @param Policy    $policy    Policy.
+	 * @param Settings  $settings  Settings.
 	 */
-	public function __construct( Calls $calls, Usage $usage, Detectors $detectors ) {
+	public function __construct( Calls $calls, Usage $usage, Detectors $detectors, Policy $policy, Settings $settings ) {
 		$this->calls     = $calls;
 		$this->usage     = $usage;
 		$this->detectors = $detectors;
+		$this->policy    = $policy;
+		$this->settings  = $settings;
 	}
 
 	/**
@@ -168,6 +186,189 @@ final class Replay {
 			'sample'        => $sample,
 			'truncated'     => $truncated,
 		);
+	}
+
+	/**
+	 * Which of the last days' direct calls the limits would have stopped, had they applied:
+	 * caller approval, contexts, model lists, budgets and rate limits, walked in the order the
+	 * calls were made. A stopped call is left out of the counters, as it would have been. Data
+	 * rules are not replayed: the text of a watched call was never scanned. Kill switches and
+	 * roles are left out too.
+	 *
+	 * @param int $days Days back, or 0 for the default.
+	 * @param int $now  Unix time, or 0 for now.
+	 * @return array<string, mixed>
+	 */
+	public function direct( int $days = 0, int $now = 0 ): array {
+		$days  = self::days( $days );
+		$now   = $now > 0 ? $now : time();
+		$first = $now - ( $days - 1 ) * DAY_IN_SECONDS;
+		$from  = Usage::start_utc( $first );
+
+		/** This filter is documented in Replay::data_rule(). */
+		$max   = max( 100, min( 50000, (int) apply_filters( 'axle_ai_guard_replay_max_calls', 5000 ) ) );
+		$batch = 500;
+
+		$used      = array();
+		$minutes   = array();
+		$total     = 0;
+		$seen      = 0;
+		$blocked   = 0;
+		$callers   = array();
+		$rules     = array();
+		$truncated = false;
+		$after     = 0;
+		$more      = true;
+
+		while ( $more ) {
+			$rows = $this->calls->replay_rows( $from, $after, $batch );
+			$more = count( $rows ) === $batch;
+			foreach ( $rows as $row ) {
+				$after = max( $after, (int) $row['id'] );
+				if ( $seen >= $max ) {
+					$truncated = true;
+					break 2;
+				}
+				++$seen;
+
+				// A call that was stopped then never used anything.
+				if ( 'blocked' === $row['status'] ) {
+					continue;
+				}
+
+				$time     = (int) strtotime( $row['started_at'] . ' UTC' );
+				$day      = Usage::local( 'Y-m-d', $time );
+				$month    = substr( $day, 0, 7 );
+				$minute   = substr( (string) $row['started_at'], 0, 16 );
+				$caller   = (string) $row['caller_slug'];
+				$subjects = array( 'global', 'plugin:' . $caller );
+				$direct   = 'direct' === $row['path'];
+				$tokens   = (int) $row['total_tokens'];
+				$cost     = (int) $row['cost_micros'];
+
+				foreach ( $subjects as $subject ) {
+					if ( ! isset( $used[ $subject ][ $month ] ) ) {
+						$used[ $subject ][ $month ] = $this->before_window( $subject, $month, $first );
+					}
+					if ( ! isset( $used[ $subject ][ $day ] ) ) {
+						$used[ $subject ][ $day ] = array(
+							'tokens' => 0,
+							'cost'   => 0,
+						);
+					}
+				}
+
+				$rule = '';
+				if ( $direct ) {
+					++$total;
+					$rule = $this->list_rule( $row );
+					foreach ( '' === $rule ? $subjects : array() as $subject ) {
+						$budget = $this->policy->budget( $subject );
+						foreach ( Policy::LIMITS as $key ) {
+							$unit   = false !== strpos( $key, 'tokens' ) ? 'tokens' : 'cost';
+							$period = 0 === strpos( $key, 'monthly' ) ? $month : $day;
+							$add    = 'tokens' === $unit ? $tokens : $cost;
+							if ( $budget[ $key ] > 0 && ( $used[ $subject ][ $period ][ $unit ] >= $budget[ $key ] || $used[ $subject ][ $period ][ $unit ] + $add > $budget[ $key ] ) ) {
+								$rule = 'budget';
+							}
+						}
+					}
+				}
+
+				$rated = $subjects;
+				if ( $row['user_id'] ) {
+					$rated[] = 'user:' . (int) $row['user_id'];
+				}
+				foreach ( '' === $rule ? $rated : array() as $subject ) {
+					$minutes[ $subject ][ $minute ] = ( $minutes[ $subject ][ $minute ] ?? 0 ) + 1;
+					$limit                          = $this->policy->rate_limit( $subject );
+					if ( $direct && $limit > 0 && $minutes[ $subject ][ $minute ] > $limit ) {
+						$rule = 'rate';
+						break;
+					}
+				}
+
+				if ( '' !== $rule ) {
+					++$blocked;
+					$callers[ $caller ] = ( $callers[ $caller ] ?? 0 ) + 1;
+					$rules[ $rule ]     = ( $rules[ $rule ] ?? 0 ) + 1;
+					continue;
+				}
+
+				foreach ( $subjects as $subject ) {
+					foreach ( array( $day, $month ) as $period ) {
+						$used[ $subject ][ $period ]['tokens'] += $tokens;
+						$used[ $subject ][ $period ]['cost']   += $cost;
+					}
+				}
+			}
+		}
+
+		arsort( $callers );
+		arsort( $rules );
+
+		return array(
+			'kind'        => 'direct',
+			'days'        => $days,
+			'total'       => $total,
+			'would_block' => $blocked,
+			'callers'     => $callers,
+			'rules'       => $rules,
+			'truncated'   => $truncated,
+		);
+	}
+
+	/**
+	 * What a subject had used in a month before the replay window began.
+	 *
+	 * @param string $subject Subject.
+	 * @param string $month   Y-m.
+	 * @param int    $first   Unix time on the first day of the window.
+	 * @return array{tokens: int, cost: int}
+	 */
+	private function before_window( string $subject, string $month, int $first ): array {
+		$sum = array(
+			'tokens' => 0,
+			'cost'   => 0,
+		);
+		if ( Usage::local( 'Y-m', $first ) !== $month || '01' === Usage::local( 'd', $first ) ) {
+			return $sum;
+		}
+
+		$start = (int) strtotime( Usage::start_utc( $first, true ) . ' UTC' );
+		foreach ( $this->usage->days( $subject, $start, $first - DAY_IN_SECONDS ) as $row ) {
+			$sum['tokens'] += $row['tokens'];
+			$sum['cost']   += $row['cost'];
+		}
+
+		return $sum;
+	}
+
+	/**
+	 * The rule of the caller, context and model lists that would stop a logged call, or ''.
+	 *
+	 * @param array $row Call row.
+	 * @return string
+	 */
+	private function list_rule( array $row ): string {
+		if ( in_array( $this->settings->caller_status( (string) $row['caller_slug'] ), array( 'pending', 'denied' ), true ) ) {
+			return 'caller';
+		}
+
+		foreach ( array( 'global', 'plugin:' . $row['caller_slug'] ) as $subject ) {
+			$policy = $this->settings->policy( $subject );
+			if ( $policy['contexts'] && ! in_array( (string) $row['context'], $policy['contexts'], true ) ) {
+				return 'context';
+			}
+			if ( $policy['providers'] && ! in_array( strtolower( (string) $row['provider'] ), $policy['providers'], true ) ) {
+				return 'provider';
+			}
+			if ( $policy['models'] && ! Policy::model_allowed( (string) $row['provider'], (string) $row['model'], $policy['models'] ) ) {
+				return 'model';
+			}
+		}
+
+		return '';
 	}
 
 	/**

@@ -259,7 +259,7 @@ final class Plugin {
 		$services = array(
 			$this->guard,
 			$this->kill,
-			new Direct( $this->settings, $this->guard, $this->kill, $this->policy, $this->calls, $this->prices ),
+			new Direct( $this->settings, $this->guard, $this->kill, $this->policy, $this->calls, $this->prices, $this->detectors ),
 			$this->cleanup,
 			$this->runaway,
 			$this->forecast,

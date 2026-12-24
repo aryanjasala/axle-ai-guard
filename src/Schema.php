@@ -161,12 +161,28 @@ final class Schema {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON );
 		}
 
-		// A new install pauses a runaway caller; an install that already has settings keeps alert only.
-		if ( false === get_option( self::OPTION ) && false === get_option( Settings::OPTION ) ) {
-			update_option( Settings::OPTION, Settings::sanitize( array( 'runaway_mode' => 'pause' ) ), false );
-		}
+		self::first_settings();
 
 		update_option( self::OPTION, self::DB_VERSION );
+	}
+
+	/**
+	 * A new install pauses a runaway caller and watches direct calls without limiting them. An
+	 * install that already ran keeps what it had.
+	 */
+	public static function first_settings(): void {
+		if ( false === get_option( self::OPTION ) && false === get_option( Settings::OPTION ) ) {
+			update_option(
+				Settings::OPTION,
+				Settings::sanitize(
+					array(
+						'runaway_mode'      => 'pause',
+						'direct_monitoring' => 'watch',
+					)
+				),
+				false
+			);
+		}
 	}
 
 	/**

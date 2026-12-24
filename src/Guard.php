@@ -115,11 +115,11 @@ final class Guard implements Service {
 	private float $staged_at = 0.0;
 
 	/**
-	 * Whether the transport decorator is sending a request right now.
+	 * How many sends of the transport decorator are running.
 	 *
-	 * @var bool
+	 * @var int
 	 */
-	private bool $sending = false;
+	private int $sending = 0;
 
 	/**
 	 * Sets up the guard.
@@ -322,47 +322,47 @@ final class Guard implements Service {
 				$call['model']      = $info['model'];
 				$call['capability'] = $info['capability'];
 
-				if ( empty( $call['prechecked'] ) ) {
-					// Direct SDK use skips the prevent filter.
-					$this->see_caller( $call );
-					$this->stop_if( $call, $this->policy->pre( $call ), array() );
-				}
+				$messages = array();
+				$verdict  = $this->admit(
+					$call,
+					function () use ( &$messages, $event, $info, $call ): array {
+						$messages = Sdk::messages( $event );
+
+						return $this->profile( $messages, $info, $call );
+					}
+				);
 				unset( $call['prechecked'] );
 
-				$this->stop_if( $call, $this->policy->model( $call ), array() );
-
-				$messages = Sdk::messages( $event );
-				$profile  = $this->profile( $messages, $info, $call );
-
-				$this->stop_if( $call, $this->policy->estimate( $call, (int) $profile['estimate']['tokens'], (int) $profile['estimate']['cost'] ), $profile );
-
-				$check   = $this->data_check( $call, $profile );
-				$block   = $check['block'];
-				$profile = $check['profile'];
-				$this->stop_if( $call, $block, $profile );
-
-				$held = $this->policy->reserve( $call, (int) $profile['estimate']['tokens'], (int) $profile['estimate']['cost'] );
-				$this->stop_if( $call, $held['block'], $profile );
+				$profile = $verdict['profile'];
+				$this->stop_if( $call, $verdict['block'], $profile );
+				$held = $verdict;
 
 				if ( $this->policy->overridden() ) {
 					// The person was allowed for today: say so in the call's details.
 					$profile['allowance'] = true;
 				}
 
-				$redact = array();
-				foreach ( $profile['actions'] as $id => $mode ) {
-					if ( 'redact' === $mode || ( 'block' === $mode && isset( $profile['not_blocked'] ) ) ) {
-						$redact[] = (string) $id;
+				try {
+					$redact = array();
+					foreach ( $profile['actions'] as $id => $mode ) {
+						if ( 'redact' === $mode || ( 'block' === $mode && isset( $profile['not_blocked'] ) ) ) {
+							$redact[] = (string) $id;
+						}
 					}
-				}
 
-				$row            = Calls::row_for( $call, 'pending' );
-				$row['profile'] = $profile;
-				$row['preview'] = $this->preview( $messages, $call, array_keys( $profile['findings'] ) );
-				$id             = $this->calls->insert( $row );
+					$row            = Calls::row_for( $call, 'pending' );
+					$row['profile'] = $profile;
+					$row['preview'] = $this->preview( $messages, $call, array_keys( $profile['findings'] ) );
+					$id             = $this->calls->insert( $row );
 
-				if ( $id && $this->settings->get( 'store_prompts' ) ) {
-					$this->calls->store_prompt( $id, $this->redacted_messages( $messages, $info['system'], array_keys( $profile['findings'] ) ), (int) $this->settings->get( 'retention_prompts' ) );
+					if ( $id && $this->settings->get( 'store_prompts' ) ) {
+						$this->calls->store_prompt( $id, $this->redacted_messages( $messages, $info['system'], array_keys( $profile['findings'] ) ), (int) $this->settings->get( 'retention_prompts' ) );
+					}
+					$reuse = $this->reuse->plan( $call, $profile );
+				} catch ( \Throwable $e ) {
+					// The call may still go ahead (fail open), with nothing that would give the hold back.
+					$this->policy->release( $held['hold'] );
+					throw $e;
 				}
 
 				$this->frames[] = array(
@@ -373,7 +373,7 @@ final class Guard implements Service {
 					'redacted' => array(),
 					'http'     => array(),
 					'hold'     => $held['hold'],
-					'reuse'    => $this->reuse->plan( $call, $profile ),
+					'reuse'    => $reuse,
 					'reused'   => null,
 					'store'    => null,
 				);
@@ -389,6 +389,62 @@ final class Guard implements Service {
 			null,
 			self::THROW
 		);
+	}
+
+	/**
+	 * The checks of one call, in order: caller approval and the rules that need no model (unless
+	 * the prevent filter already ran them), model lists, the estimated size against the budgets,
+	 * file and data rules, and last the budget reservation. AI Client calls and direct calls both
+	 * go through here.
+	 *
+	 * @param array         $call    Call details with provider and model; prechecked skips the first checks.
+	 * @param callable      $profile Returns the data profile, with its estimate. Only run when the call gets that far.
+	 * @param callable|null $last    One more data check, given the call and the profile; returns a block or null.
+	 * @return array{block: array|null, profile: array<string, mixed>, hold: array|null} A block, or the hold to release when the call ends.
+	 */
+	public function admit( array $call, callable $profile, ?callable $last = null ): array {
+		$out = array(
+			'block'   => null,
+			'profile' => array(),
+			'hold'    => null,
+		);
+
+		if ( empty( $call['prechecked'] ) ) {
+			// Direct SDK use and direct calls skip the prevent filter.
+			$this->see_caller( $call );
+			$out['block'] = $this->policy->pre( $call );
+		}
+		if ( ! $out['block'] ) {
+			$out['block'] = $this->policy->model( $call );
+		}
+		if ( $out['block'] ) {
+			return $out;
+		}
+
+		$out['profile'] = $profile();
+		$tokens         = (int) $out['profile']['estimate']['tokens'];
+		$cost           = (int) $out['profile']['estimate']['cost'];
+
+		$out['block'] = $this->policy->estimate( $call, $tokens, $cost );
+		if ( $out['block'] ) {
+			return $out;
+		}
+
+		$check          = $this->data_check( $call, $out['profile'] );
+		$out['profile'] = $check['profile'];
+		$out['block']   = $check['block'];
+		if ( ! $out['block'] && $last ) {
+			$out['block'] = $last( $call, $out['profile'] );
+		}
+		if ( $out['block'] ) {
+			return $out;
+		}
+
+		$held         = $this->policy->reserve( $call, $tokens, $cost );
+		$out['block'] = $held['block'];
+		$out['hold']  = $held['hold'];
+
+		return $out;
 	}
 
 	/**
@@ -535,16 +591,30 @@ final class Guard implements Service {
 	 * @return bool
 	 */
 	public function is_sending(): bool {
-		return $this->sending;
+		return $this->sending > 0;
 	}
 
 	/**
-	 * Set by the transport around its send.
+	 * Set by the transport around its send. Counted, so a call made while another one is being
+	 * sent does not end the outer one.
 	 *
-	 * @param bool $sending Whether it is sending.
+	 * @param bool $sending Whether it starts sending.
 	 */
 	public function set_sending( bool $sending ): void {
-		$this->sending = $sending;
+		$this->sending = max( 0, $this->sending + ( $sending ? 1 : -1 ) );
+	}
+
+	/**
+	 * Whether an HTTP request is the open call's own: a provider that sends with the HTTP API
+	 * itself, not through the AI Client transport. That call is already checked and counted.
+	 *
+	 * @param string $provider Provider of the request.
+	 * @return bool
+	 */
+	public function is_own_request( string $provider ): bool {
+		$frame = $this->current();
+
+		return $frame && (string) $frame['call']['provider'] === $provider && empty( $frame['http'] ) && Sdk::is_generating();
 	}
 
 	/**
@@ -672,6 +742,8 @@ final class Guard implements Service {
 
 		$this->safely(
 			function () use ( $frame, $code, $status ) {
+				// First, so nothing below can leave the hold behind.
+				$this->policy->release( $frame['hold'] ?? null );
 				$row = array_merge(
 					$frame['http'],
 					array(
@@ -684,7 +756,6 @@ final class Guard implements Service {
 				);
 				$row = $this->with_redactions( $frame, $row );
 				$this->calls->update( (int) $frame['id'], $row );
-				$this->policy->release( $frame['hold'] ?? null );
 				$this->policy->record( $frame['call'], 0, 0 );
 
 				/**
@@ -1081,6 +1152,18 @@ final class Guard implements Service {
 		$reason = sprintf( __( '%1$d of %2$d AI calls failed in 5 minutes.', 'axle-ai-guard' ), $rate['errors'], $rate['calls'] );
 		$this->alerts->send( 'error_spike', 'global', $reason, $rate );
 		$this->kill->engage( 'global', '', $reason, 0 );
+	}
+
+	/**
+	 * The fail-safe of safely() for guard code outside this class.
+	 *
+	 * @param callable $work   The code.
+	 * @param mixed    $open   What to return when failing open.
+	 * @param mixed    $closed What to return when failing closed.
+	 * @return mixed
+	 */
+	public function guarded( callable $work, $open, $closed ) {
+		return $this->safely( $work, $open, $closed );
 	}
 
 	/**

@@ -297,20 +297,20 @@ test.describe( 'Axle AI Guard', () => {
 	} );
 
 	test( 'direct calls are logged and stopped by the kill switch when monitoring is on', async ( { page } ) => {
-		expect( await direct() ).toEqual( { ai: 200, other: 200 } );
+		expect( await direct() ).toEqual( { ai: 200, other: 200, rule: '' } );
 		expect( callCount() ).toBe( 0 );
 
 		await page.goto( `${ SCREEN }&tab=settings` );
-		await page.getByLabel( 'Watch requests to known AI provider hosts that skip the AI Client' ).check();
+		await page.getByLabel( 'Direct calls' ).selectOption( 'watch' );
 		await page.getByRole( 'button', { name: 'Save settings' } ).click();
 		await expect( page.locator( '.notice-success' ) ).toContainText( 'Settings saved.' );
-		expect( option( 'axle_ai_guard_settings' ).direct_monitoring ).toBe( true );
+		expect( option( 'axle_ai_guard_settings' ).direct_monitoring ).toBe( 'watch' );
 
-		expect( await direct() ).toEqual( { ai: 200, other: 200 } );
+		expect( await direct() ).toEqual( { ai: 200, other: 200, rule: '' } );
 		expect( lastCall() ).toMatchObject( { status: 'ok', path: 'direct', caller: 'caller-direct', model: 'fixture-direct', tokens: 150 } );
 
 		wp( 'axle-ai-guard', 'kill' );
-		expect( await direct() ).toEqual( { ai: 'axle_ai_guard_blocked', other: 200 } );
+		expect( await direct() ).toEqual( { ai: 'axle_ai_guard_blocked', other: 200, rule: 'kill:global' } );
 		expect( lastCall() ).toMatchObject( { status: 'blocked', path: 'direct', rule: 'kill:global' } );
 
 		// AI Client calls are not logged twice.
