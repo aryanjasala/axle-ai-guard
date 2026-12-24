@@ -40,7 +40,7 @@ final class DirectTest extends GuardTestCase {
 				return $response['body'];
 			}
 		);
-		$this->direct = new Direct( $this->settings, $this->guard, $this->kill, $this->policy, $this->calls, $this->prices );
+		$this->direct = new Direct( $this->settings, $this->guard, $this->kill, $this->policy, $this->calls, $this->prices, $this->detectors );
 		$this->settings->save( array( 'direct_monitoring' => true ) );
 	}
 
