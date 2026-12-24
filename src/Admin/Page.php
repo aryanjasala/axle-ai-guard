@@ -175,7 +175,7 @@ final class Page implements Service {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_action( 'admin_notices', array( $this, 'notices' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( PLUGIN_FILE ), array( $this, 'action_links' ) );
-		foreach ( array( 'kill', 'budgets', 'callers', 'rules', 'prices', 'settings', 'runaway', 'steps', 'people_csv', 'requests', 'reuse', 'rule_mode' ) as $action ) {
+		foreach ( array( 'kill', 'budgets', 'callers', 'rules', 'prices', 'settings', 'runaway', 'steps', 'people_csv', 'requests', 'reuse', 'rule_mode', 'direct' ) as $action ) {
 			add_action( 'admin_post_axle_ai_guard_' . $action, array( $this, 'handle_' . $action ) );
 		}
 	}
@@ -715,6 +715,8 @@ final class Page implements Service {
 			'prices_imported'      => __( 'Prices imported. Models with the same key now have the imported price.', 'axle-ai-guard' ),
 			'recalc'               => __( 'Costs of the last 30 days were recalculated with the current prices.', 'axle-ai-guard' ),
 			'settings'             => __( 'Settings saved.', 'axle-ai-guard' ),
+			'direct_enforce'       => __( 'Your limits now apply to direct calls.', 'axle-ai-guard' ),
+			'direct_watch'         => __( 'Direct calls are watched again and no longer limited.', 'axle-ai-guard' ),
 			'steps'                => __( 'The Get started card is hidden.', 'axle-ai-guard' ),
 			'prices_import_failed' => '',
 			'runaway_resumed'      => __( 'AI calls resumed.', 'axle-ai-guard' ),
@@ -950,6 +952,7 @@ final class Page implements Service {
 		echo '</section>';
 
 		$this->render_requests();
+		$this->render_direct();
 
 		echo '<section class="aag-section" aria-labelledby="aag-cards-title"><h2 id="aag-cards-title">' . esc_html__( 'Usage', 'axle-ai-guard' ) . '</h2>';
 		echo '<div class="axle-stats" data-aag-cards></div>';
@@ -966,6 +969,100 @@ final class Page implements Service {
 		$this->render_breakdown();
 		$this->render_switches();
 		$this->render_recent_blocks();
+	}
+
+	/**
+	 * What no setting of this plugin can see, in one sentence.
+	 *
+	 * @return string
+	 */
+	public static function unseen_calls(): string {
+		return __( 'Not seen: calls a plugin makes with cURL or Guzzle instead of the WordPress HTTP API, and providers that are not on the list of known hosts.', 'axle-ai-guard' );
+	}
+
+	/**
+	 * Calls that skip the AI Client: watched or limited, and the way from one to the other.
+	 */
+	private function render_direct(): void {
+		$mode    = (string) $this->settings->get( 'direct_monitoring' );
+		$callers = $this->calls->direct_callers( gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Shows a preview, changes nothing.
+		$preview = 'watch' === $mode && isset( $_GET['direct'] ) && 'preview' === sanitize_key( wp_unslash( $_GET['direct'] ) );
+
+		echo '<section class="axle-card aag-direct" id="aag-direct" aria-labelledby="aag-direct-title"><h2 class="axle-card__title" id="aag-direct-title">' . esc_html__( 'Direct calls', 'axle-ai-guard' ) . '</h2>';
+
+		if ( 'off' === $mode ) {
+			echo '<p><span class="axle-badge axle-badge--neutral">' . esc_html__( 'Not watched', 'axle-ai-guard' ) . '</span> ' . esc_html__( 'Plugins that call an AI provider with their own code are not watched.', 'axle-ai-guard' ) . ' <a href="' . esc_url( self::url( 'settings' ) . '#aag-direct_monitoring' ) . '">' . esc_html__( 'Change in Settings', 'axle-ai-guard' ) . '</a></p>';
+		} elseif ( 'enforce' === $mode ) {
+			echo '<p><span class="axle-badge axle-badge--good">' . esc_html__( 'Limited', 'axle-ai-guard' ) . '</span> ' . esc_html__( 'Direct calls face the same budgets, rate limits, model lists and data rules as AI Client calls.', 'axle-ai-guard' ) . '</p>';
+			$this->direct_form( 'watch', __( 'Only watch them again', 'axle-ai-guard' ), 'button' );
+		} else {
+			$count = count( $callers );
+			echo '<p><span class="axle-badge axle-badge--warning">' . esc_html__( 'Watched, not limited', 'axle-ai-guard' ) . '</span> ' . esc_html(
+				$count
+					/* translators: %s: number of plugins. */
+					? sprintf( _n( '%s plugin calls AI directly. Watched, not limited.', '%s plugins call AI directly. Watched, not limited.', $count, 'axle-ai-guard' ), number_format_i18n( $count ) )
+					: __( 'No plugin has called AI directly in the last 30 days. Direct calls are counted, and only the kill switches and caller approval stop them.', 'axle-ai-guard' )
+			) . '</p>';
+			if ( $count ) {
+				echo '<p class="axle-muted">' . esc_html( implode( ', ', array_keys( $callers ) ) ) . '</p>';
+			}
+			if ( $preview ) {
+				$this->render_direct_preview();
+			} else {
+				echo '<p><a class="button button-primary" href="' . esc_url( self::url( 'overview', array( 'direct' => 'preview' ) ) . '#aag-direct' ) . '">' . esc_html__( 'Apply my limits to them too', 'axle-ai-guard' ) . '</a></p>';
+			}
+		}
+
+		echo '<p class="axle-muted">' . esc_html( self::unseen_calls() ) . '</p></section>';
+	}
+
+	/**
+	 * What the last days would have looked like with limits on, and the button that turns them on.
+	 */
+	private function render_direct_preview(): void {
+		$result = $this->reports->replay()->direct();
+
+		echo '<div class="aag-test-result">';
+		echo '<p><strong>' . esc_html(
+			sprintf(
+				/* translators: 1: calls stopped, 2: direct calls, 3: days. */
+				__( 'In the last %3$s days your limits would have stopped %1$s of %2$s direct calls.', 'axle-ai-guard' ),
+				number_format_i18n( $result['would_block'] ),
+				number_format_i18n( $result['total'] ),
+				number_format_i18n( $result['days'] )
+			)
+		) . '</strong></p>';
+		if ( $result['callers'] ) {
+			echo '<ul class="aag-findings">';
+			foreach ( $result['callers'] as $caller => $count ) {
+				echo '<li>' . esc_html( $caller . ': ' . number_format_i18n( $count ) ) . '</li>';
+			}
+			echo '</ul>';
+		}
+		if ( $result['truncated'] ) {
+			echo '<p class="axle-muted">' . esc_html__( 'Only the first calls of the period were checked.', 'axle-ai-guard' ) . '</p>';
+		}
+		echo '<p class="axle-muted">' . esc_html__( 'This covers caller approval, contexts, model lists, budgets and rate limits. Data rules cannot be tested on direct calls, because their text was never scanned: from now on they are redacted or blocked like any other call.', 'axle-ai-guard' ) . '</p>';
+		if ( 'deny' === $this->settings->get( 'new_caller' ) ) {
+			echo '<p>' . esc_html__( 'New plugins are blocked until approved on this site. A plugin that has only made direct calls counts as new on its next one.', 'axle-ai-guard' ) . '</p>';
+		}
+		echo '</div>';
+		$this->direct_form( 'enforce', __( 'Apply my limits', 'axle-ai-guard' ), 'button button-primary' );
+		echo '<p><a href="' . esc_url( self::url( 'overview' ) . '#aag-direct' ) . '">' . esc_html__( 'Cancel', 'axle-ai-guard' ) . '</a></p>';
+	}
+
+	/**
+	 * The button that sets the direct call mode.
+	 *
+	 * @param string $mode  watch or enforce.
+	 * @param string $label Button text.
+	 * @param string $css   Button classes.
+	 */
+	private function direct_form( string $mode, string $label, string $css ): void {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="aag-inline-form">';
+		self::form_fields( 'direct' );
+		echo '<input type="hidden" name="mode" value="' . esc_attr( $mode ) . '"><button type="submit" class="' . esc_attr( $css ) . '">' . esc_html( $label ) . '</button></form>';
 	}
 
 	/**
@@ -2271,7 +2368,15 @@ final class Page implements Service {
 
 		echo '<section class="axle-card"><h2 class="axle-card__title">' . esc_html__( 'Monitoring and automatic switch-off', 'axle-ai-guard' ) . '</h2>';
 		echo '<table class="form-table" role="presentation"><tbody>';
-		self::check_row( 'direct_monitoring', __( 'Direct calls', 'axle-ai-guard' ), __( 'Watch requests to known AI provider hosts that skip the AI Client', 'axle-ai-guard' ), (bool) $all['direct_monitoring'] );
+		echo '<tr><th scope="row"><label for="aag-direct_monitoring">' . esc_html__( 'Direct calls', 'axle-ai-guard' ) . '</label></th><td><select id="aag-direct_monitoring" name="settings[direct_monitoring]" aria-describedby="aag-direct_monitoring-help">';
+		foreach ( array(
+			'off'     => __( 'Do not watch', 'axle-ai-guard' ),
+			'watch'   => __( 'Watch and count, do not limit', 'axle-ai-guard' ),
+			'enforce' => __( 'Apply my limits and data rules', 'axle-ai-guard' ),
+		) as $value => $label ) {
+			echo '<option value="' . esc_attr( $value ) . '"' . selected( $value, $all['direct_monitoring'], false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select><p class="description" id="aag-direct_monitoring-help">' . esc_html__( 'Requests to known AI provider hosts that skip the AI Client. Kill switches and caller approval stop them when watched.', 'axle-ai-guard' ) . '</p></td></tr>';
 		self::check_row( 'autotrip_budget', __( 'Budget auto-trip', 'axle-ai-guard' ), __( 'Switch all AI off when the monthly money budget of the whole site is reached', 'axle-ai-guard' ), (bool) $all['autotrip_budget'] );
 		self::number_row( 'autotrip_errors', __( 'Switch all AI off when this % of calls fail in 5 minutes (0: never)', 'axle-ai-guard' ), (int) $all['autotrip_errors'] );
 		echo '</tbody></table></section>';
@@ -2461,6 +2566,16 @@ final class Page implements Service {
 				'prev'   => $prev,
 			)
 		);
+	}
+
+	/**
+	 * Applies the limits to direct calls, or goes back to watching them.
+	 */
+	public function handle_direct(): void {
+		self::verify( 'direct' );
+		$mode = 'enforce' === self::posted( 'mode' ) ? 'enforce' : 'watch';
+		$this->settings->save( array( 'direct_monitoring' => $mode ) );
+		self::back( 'overview', 'direct_' . $mode );
 	}
 
 	/**

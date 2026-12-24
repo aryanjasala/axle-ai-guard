@@ -93,7 +93,7 @@ final class SiteHealth implements Service {
 	 */
 	public function tests( $tests ): array {
 		$tests = (array) $tests;
-		foreach ( array( 'budget', 'transport', 'unknown', 'double_log', 'keys', 'runaway', 'forecast', 'visitor_ip' ) as $test ) {
+		foreach ( array( 'budget', 'transport', 'unknown', 'double_log', 'keys', 'runaway', 'forecast', 'visitor_ip', 'direct' ) as $test ) {
 			$tests['direct'][ 'axle_ai_guard_' . $test ] = array(
 				'label' => __( 'Axle AI Guard', 'axle-ai-guard' ),
 				'test'  => array( $this, 'test_' . $test ),
@@ -285,6 +285,34 @@ final class SiteHealth implements Service {
 				/* translators: %s: budget subjects. */
 				: sprintf( __( 'At the pace of the last seven days, the monthly budget of %s is used up before the month ends, and AI calls stop until the next one.', 'axle-ai-guard' ), implode( ', ', $crossing ) )
 		);
+	}
+
+	/**
+	 * Plugins call AI providers directly and are only watched. Also says what cannot be seen.
+	 *
+	 * @return array
+	 */
+	public function test_direct(): array {
+		$mode    = (string) $this->settings->get( 'direct_monitoring' );
+		$callers = 'watch' === $mode ? $this->calls->direct_callers( gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) ) : array();
+		$good    = ! $callers;
+
+		if ( 'enforce' === $mode ) {
+			$label = __( 'AI Guard limits direct AI calls too', 'axle-ai-guard' );
+		} elseif ( 'off' === $mode ) {
+			$label = __( 'AI Guard does not watch direct AI calls', 'axle-ai-guard' );
+		} elseif ( $good ) {
+			$label = __( 'No plugin calls AI directly', 'axle-ai-guard' );
+		} else {
+			$label = __( 'Some plugins call AI directly and are not limited', 'axle-ai-guard' );
+		}
+
+		$result = self::result( 'direct', $good, $label, Page::unseen_calls() );
+		if ( ! $good ) {
+			$result['actions'] = sprintf( '<p><a href="%s">%s</a></p>', esc_url( Page::url( 'overview' ) ), esc_html__( 'Open AI Guard', 'axle-ai-guard' ) );
+		}
+
+		return $result;
 	}
 
 	/**
