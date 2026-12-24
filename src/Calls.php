@@ -193,7 +193,7 @@ final class Calls {
 		global $wpdb;
 
 		$rows = $wpdb->get_results(
-			$wpdb->prepare( 'SELECT id, started_at, caller_slug, status, block_rule, profile FROM %i WHERE started_at >= %s AND id > %d ORDER BY id ASC LIMIT %d', Schema::table( 'calls' ), $since, $after, max( 1, $limit ) ),
+			$wpdb->prepare( 'SELECT id, started_at, caller_slug, status, block_rule, profile, path, provider, model, context, user_id, total_tokens, cost_micros FROM %i WHERE started_at >= %s AND id > %d ORDER BY id ASC LIMIT %d', Schema::table( 'calls' ), $since, $after, max( 1, $limit ) ),
 			ARRAY_A
 		);
 
@@ -216,6 +216,24 @@ final class Calls {
 		$values = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT %i FROM %i WHERE %i <> '' ORDER BY %i LIMIT 200", $column, Schema::table( 'calls' ), $column, $column ) );
 
 		return array_map( 'strval', is_array( $values ) ? $values : array() );
+	}
+
+	/**
+	 * The plugins that made direct calls since a time, with how many, most first.
+	 *
+	 * @param string $since UTC datetime.
+	 * @return array<string, int> Calls keyed by caller.
+	 */
+	public function direct_callers( string $since ): array {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT caller_slug, COUNT(*) AS calls FROM %i WHERE path = 'direct' AND started_at >= %s GROUP BY caller_slug ORDER BY calls DESC LIMIT 100", Schema::table( 'calls' ), $since ), ARRAY_A );
+		$out  = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$out[ (string) $row['caller_slug'] ] = (int) $row['calls'];
+		}
+
+		return $out;
 	}
 
 	/**
