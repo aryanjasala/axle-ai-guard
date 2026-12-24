@@ -301,6 +301,7 @@ final class Policy {
 	 * @param int   $tokens Estimated tokens.
 	 * @param int   $cost   Estimated cost in micro-units.
 	 * @return array{block: array{rule: string, message: string}|null, hold: array{subjects: string[], tokens: int, cost: int, time: int}|null}
+	 * @throws \Throwable Whatever a filter or the database throws, after the hold is given back.
 	 */
 	public function reserve( array $call, int $tokens, int $cost ): array {
 		$none = array(
@@ -338,19 +339,24 @@ final class Policy {
 		);
 		$this->usage->add( $subjects, 0, $hold['tokens'], $hold['cost'], 0, $hold['time'] );
 
-		foreach ( $subjects as $subject ) {
-			if ( '' !== $this->over_budget( $subject, 0, 0, true ) ) {
-				$block = $this->decide( $call, 'reserve', $this->relax( $call, $this->block( 'budget', $call ) ) );
-				if ( $block ) {
-					$this->release( $hold );
+		try {
+			foreach ( $subjects as $subject ) {
+				if ( '' !== $this->over_budget( $subject, 0, 0, true ) ) {
+					$block = $this->decide( $call, 'reserve', $this->relax( $call, $this->block( 'budget', $call ) ) );
+					if ( $block ) {
+						$this->release( $hold );
 
-					return array(
-						'block' => $block,
-						'hold'  => null,
-					);
+						return array(
+							'block' => $block,
+							'hold'  => null,
+						);
+					}
+					break;
 				}
-				break;
 			}
+		} catch ( \Throwable $e ) {
+			$this->release( $hold );
+			throw $e;
 		}
 
 		return array(

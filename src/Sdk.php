@@ -67,6 +67,22 @@ final class Sdk {
 	}
 
 	/**
+	 * Whether a model is generating right now: a generate...Result() method is on the stack.
+	 *
+	 * @return bool
+	 */
+	public static function is_generating(): bool {
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Needs the method names on the stack; nothing is printed.
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 40 ) as $frame ) {
+			if ( isset( $frame['class'] ) && preg_match( '/^generate\w*(Result|Operation)$/', (string) $frame['function'] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Whether a builder method is a support check (is_supported*).
 	 *
 	 * @param string $method Method name.
